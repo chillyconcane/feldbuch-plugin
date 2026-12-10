@@ -106,7 +106,7 @@
 	function viewFields() {
 		var w = canWrite();
 		$('#fb-body').innerHTML = '<div class="fb-col fb-above">' +
-			'<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + (f.country ? ' · ' + esc(f.country) : '') + '</small></span><span>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? '<br>' + chip(ORGANIC[f.organic], f.organic === 'bio' ? 'good' : 'warn') : '') + '</span></li>'; }).join('') + '</ul>' +
+			'<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + (f.country ? ' · ' + esc(f.country) : '') + identTxt(f) + '</small></span><span>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? '<br>' + chip(ORGANIC[f.organic], f.organic === 'bio' ? 'good' : 'warn') : '') + '</span></li>'; }).join('') + '</ul>' +
 			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichnen Sie unten in der Karte ein Polygon (Symbol links in der Karte) oder importieren Sie Ihre Flächen.' : '') + '</p>') + '</div>' +
 			'</div>' +
 			'<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
@@ -116,12 +116,14 @@
 				'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
 				'<label>Schlag-/Feldstücksnr. (optional)</label><input id="f-ref">' +
 				'<div class="fb-grid3"><div><label>Land</label><select id="f-country">' + countryOpts(true) + '</select></div><div><label>Bio-Status</label><select id="f-org">' + opt(ORGANIC) + '</select></div><div><label>Bio seit</label><input type="date" id="f-orgs"></div></div>' +
+				'<div id="f-identbox" style="display:none"><label>Kennung des Betriebs</label><select id="f-ident"></select></div>' +
 				'<button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn sec" id="f-del" style="display:none">Löschen</button></div>' +
 				'</div><div class="fb-col"><label>Import (GeoJSON oder Shapefile als .zip)</label><input type="file" id="f-imp" accept=".geojson,.json,.zip"></div></div>' : '');
 		initMap(w);
 		$('#fb-flist').querySelectorAll('li').forEach(function (li) { li.onclick = function () { selectField(+li.dataset.id); }; });
 		if (w) {
 			$('#f-save').onclick = saveField;
+			$('#f-country').onchange = function () { refreshIdent(); }; refreshIdent();
 			$('#f-imp').onchange = importFile;
 			$('#f-del').onclick = delField;
 		}
@@ -202,6 +204,26 @@
 		tmpGeo = null;
 	}
 
+	/* Kennung (Betriebsnummer) der Fläche: nur zur Auswahl anzeigen, wenn es mehrere passende gibt; bei genau einer wird sie automatisch verwendet. */
+	function identCands(cc) {
+		var l = state.idents.filter(function (i) { return i.country === cc && i.kind === 'betriebsnr'; });
+		return l.length ? l : state.idents.filter(function (i) { return i.country === cc && i.kind === 'bio'; });
+	}
+	function refreshIdent(want) {
+		var cc = $('#f-country').value || state.settings.country || 'AT', c = identCands(cc), box = $('#f-identbox'), sel = $('#f-ident');
+		if (!box) return;
+		sel.innerHTML = c.map(function (i) { return '<option value="' + i.id + '">' + esc(IDKINDS[i.kind] || i.kind) + ' ' + esc(i.number) + '</option>'; }).join('');
+		if (want && c.some(function (i) { return i.id === want; })) sel.value = String(want);
+		box.style.display = c.length > 1 ? '' : 'none';
+	}
+	function identValue() {
+		var sel = $('#f-ident'); return sel && sel.options.length ? +sel.value : null;
+	}
+	function identTxt(f) {
+		if (!f.ident_id) return '';
+		var i = state.idents.filter(function (x) { return x.id === f.ident_id; })[0];
+		return i ? ' · ' + esc(i.number) : '';
+	}
 	function selectField(id) {
 		state.sel = id;
 		var f = state.fields.filter(function (x) { return x.id === id; })[0]; if (!f) return;
@@ -209,11 +231,12 @@
 		fieldLayer.eachLayer(function (l) { if (l._fid === id) map.fitBounds(l.getBounds().pad(0.3)); });
 		if (!canWrite()) return;
 		$('#f-name').value = f.name; $('#f-kind').value = f.kind; $('#f-crop').value = f.crop || ''; $('#f-ref').value = f.ref_nr || ''; $('#f-country').value = f.country || ''; $('#f-org').value = f.organic || 'konv'; $('#f-orgs').value = f.organic_since || '';
+		refreshIdent(f.ident_id);
 		$('#f-save').textContent = 'Änderungen speichern'; $('#f-del').style.display = '';
 	}
 
 	function saveField() {
-		var body = { name: $('#f-name').value, kind: $('#f-kind').value, crop: $('#f-crop').value, ref_nr: $('#f-ref').value, country: $('#f-country').value, organic: $('#f-org').value, organic_since: $('#f-orgs').value };
+		var body = { name: $('#f-name').value, kind: $('#f-kind').value, crop: $('#f-crop').value, ref_nr: $('#f-ref').value, country: $('#f-country').value, organic: $('#f-org').value, organic_since: $('#f-orgs').value, ident_id: identValue() };
 		var f = state.fields.filter(function (x) { return x.id === state.sel; })[0];
 		var p;
 		if (f && !tmpGeo) p = api('/farms/' + state.farm.id + '/fields/' + f.id, { method: 'POST', body: body });
@@ -256,7 +279,7 @@
 			'<div class="fb-grid2"><div><label>Tätigkeit</label><select id="e-type">' + opt(TYPES) + '</select></div><div><label>Datum</label><input type="date" id="e-date" value="' + today() + '"></div></div>' +
 			'<label>Flächen</label><div class="fb-checks">' + (state.fields.map(function (f) { return '<label><input type="checkbox" class="e-f" value="' + f.id + '"' + (state.fields.length === 1 ? ' checked' : '') + '> ' + esc(f.name) + ' (' + fmtNum(f.area_ha, 2) + ' ha)</label>'; }).join('') || '<small>Zuerst Flächen anlegen.</small>') + '</div>' +
 			'<div id="e-ps"><div id="e-assist" class="fb-assist"></div><label id="e-prodlbl">Mittel / Produkt</label><input id="e-product" list="e-prodlist"><datalist id="e-prodlist">' + knownProducts() + '</datalist>' +
-			'<div class="fb-grid2" id="e-psx"><div><label>Zulassungsnr.</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div></div>' +
+			'<div id="e-pshint" class="fb-ahint"></div><div class="fb-grid2" id="e-psx"><div><label>Zulassungsnr.</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div></div>' +
 			'<div class="fb-grid2 fb-mid"><div id="e-amtbox"><label>Menge</label><input id="e-amt" inputmode="decimal"><label>Einheit</label><select id="e-unit"></select></div>' +
 			'<div id="e-devbox"><label>Gerät (optional)</label><select id="e-dev"><option value="">kein Gerät</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + '<option value="__new">Neues Gerät anlegen …</option></select>' +
 			'<div id="e-newdev" style="display:none"><label>Name des neuen Geräts</label><input id="e-devname"><label>Art</label><select id="e-devkind">' + opt(DKINDS) + '</select></div>' +
@@ -300,34 +323,81 @@
 
 	/* ---------- Assistenten im Eintragsformular (erweiterbar: weitere Einträge in ASSISTANTS) ---------- */
 	var ASSISTANTS = [
-		{ id: 'psm', label: 'Assistent: zugelassenes Mittel finden', types: ['pflanzenschutz'], when: function () { return (state.settings.country || 'AT') === 'AT'; }, open: assistPsm }
+		{ id: 'psm', label: 'Mittel im Register suchen', types: ['pflanzenschutz'], when: function () { return (state.settings.country || 'AT') === 'AT'; }, open: assistPsm }
 	];
 	function assistLinks() {
 		var box = $('#e-assist'); if (!box) return;
 		var t = $('#e-type').value;
 		var list = ASSISTANTS.filter(function (a) { return a.types.indexOf(t) >= 0 && a.when(); });
-		box.innerHTML = list.map(function (a) { return '<a href="#" class="fb-alink" data-a="' + a.id + '">' + esc(a.label) + '</a>'; }).join(' · ') + '<div id="e-assist-panel"></div>';
+		box.innerHTML = list.map(function (a) { return '<a href="#" class="fb-alink" data-a="' + a.id + '">✦ ' + esc(a.label) + '</a>'; }).join(' ');
 		box.querySelectorAll('.fb-alink').forEach(function (l) {
 			l.onclick = function (ev) {
 				ev.preventDefault();
-				var p = $('#e-assist-panel');
-				if (p.innerHTML) { p.innerHTML = ''; return; }
-				ASSISTANTS.filter(function (a) { return a.id === l.dataset.a; })[0].open(p);
+				var a = ASSISTANTS.filter(function (x) { return x.id === l.dataset.a; })[0];
+				var m = document.createElement('div'); m.className = 'fb-modal';
+				m.innerHTML = '<div class="fb-mbox" role="dialog" aria-modal="true"><button type="button" class="fb-mclose" aria-label="Schließen">×</button><div class="fb-mbody"></div></div>';
+				root.appendChild(m);
+				var onkey = function (e) { if (e.key === 'Escape') close(); };
+				var close = function () { document.removeEventListener('keydown', onkey); if (m.parentNode) m.parentNode.removeChild(m); };
+				document.addEventListener('keydown', onkey);
+				m.onclick = function (e) { if (e.target === m) close(); };
+				m.querySelector('.fb-mclose').onclick = close;
+				a.open(m.querySelector('.fb-mbody'), close);
 			};
 		});
 	}
-	function assistPsm(p) {
+	/* Lokale Texterkennung (Tesseract im Browser, Foto verlässt das Gerät nicht); wird erst bei Bedarf geladen (ca. 5 MB). */
+	var ocrWorker = null;
+	function loadScript(src) {
+		return new Promise(function (ok, fail) { var t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = function () { fail(new Error('Texterkennung konnte nicht geladen werden.')); }; document.head.appendChild(t); });
+	}
+	function getOcr(onStatus) {
+		if (ocrWorker) return ocrWorker;
+		var u = FELDBUCH.ocr;
+		ocrWorker = (window.Tesseract ? Promise.resolve() : loadScript(u + 'tesseract.min.js')).then(function () {
+			onStatus('Texterkennung wird geladen (einmalig, ca. 5 MB) …');
+			return window.Tesseract.createWorker('deu', 1, { workerPath: u + 'worker.min.js', corePath: u + 'tesseract-core-simd-lstm.wasm.js', langPath: u, workerBlobURL: false, gzip: true });
+		});
+		ocrWorker.catch(function () { ocrWorker = null; });
+		return ocrWorker;
+	}
+	function shrinkImage(file) {
+		return new Promise(function (ok, fail) {
+			var img = new Image(), url = URL.createObjectURL(file);
+			img.onload = function () {
+				var k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+				c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+				c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+				c.toBlob(function (b) { ok(b); }, 'image/jpeg', 0.9);
+			};
+			img.onerror = function () { URL.revokeObjectURL(url); fail(new Error('Das Bild konnte nicht gelesen werden.')); };
+			img.src = url;
+		});
+	}
+	/* Aus dem erkannten Text nur Zulassungsnummern (z. B. 4183-0) und mögliche Handelsnamen herausholen. */
+	function labelHints(text) {
+		var regs = [], names = [], m, re = /(\d{3,5})\s*[-–—]\s*(\d{1,2})(?!\d)/g;
+		while ((m = re.exec(text)) && regs.length < 4) { var r = m[1] + '-' + m[2]; if (regs.indexOf(r) < 0) regs.push(r); }
+		text.split(/\r?\n/).forEach(function (l) {
+			l = l.replace(/[^A-Za-zÄÖÜäöüß0-9 \-]/g, ' ').replace(/\s+/g, ' ').trim();
+			if (l.length >= 4 && l.length <= 30 && /[A-Za-zÄÖÜäöü]{4}/.test(l) && !/^\d+$/.test(l) && names.length < 3 && names.indexOf(l) < 0) names.push(l);
+		});
+		return { regs: regs, names: names };
+	}
+
+	function assistPsm(p, close) {
 		var base = '/farms/' + state.farm.id + '/psm/';
 		var fids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; });
 		var isBio = function (f) { return f.organic && f.organic !== 'konv'; };
 		var sel = state.fields.filter(function (f) { return fids.indexOf(f.id) >= 0; });
 		var why = sel.some(isBio) ? 'Fläche ist Bio/Umstellung' : (!sel.length && state.fields.some(isBio) ? 'Betrieb hat Bio-Flächen' : '');
 		var bioFld = !!why;
-		p.innerHTML = '<div class="fb-apanel"><p class="fb-ahint">Fragt das Pflanzenschutzmittel-Register des BAES ab. Namen bitte aus der Vorschlagsliste wählen.</p>' +
+		p.innerHTML = '<div class="fb-apanel"><h3 class="fb-mtitle">Zugelassenes Mittel finden</h3><p class="fb-ahint">Fragt das Pflanzenschutzmittel-Register des BAES ab. Namen bitte aus der Vorschlagsliste wählen.</p>' +
 			'<div class="fb-grid2"><div><label>Kultur</label><input id="as-crop" list="as-crops" autocomplete="off" placeholder="z. B. Wein, Kartoffel"><datalist id="as-crops"></datalist></div>' +
 			'<div><label>Schädling / Krankheit / Unkraut (optional)</label><input id="as-pest" list="as-pests" autocomplete="off" placeholder="z. B. Mehltau"><datalist id="as-pests"></datalist></div></div>' +
 			'<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="as-bio" style="width:auto"' + (bioFld ? ' checked' : '') + '> nur Bio-Produkte laut BAES' + (bioFld ? ' <small>(voreingestellt: ' + esc(why) + '; Haken entfernen zum Abschalten)</small>' : '') + '</label>' +
-			'<button type="button" class="fb-btn sec" id="as-go">Mittel suchen</button><div id="as-res"></div></div>';
+			'<button type="button" class="fb-btn sec" id="as-go">Mittel suchen</button> <label class="fb-btn sec fb-photo" title="Das Foto wird nur auf Ihrem Gerät ausgewertet">Etikett fotografieren<input type="file" id="as-photo" accept="image/*" capture="environment" hidden></label>' +
+			'<div id="as-ocr" class="fb-ahint"></div><div id="as-res"></div></div>';
 		function sugg(inp, list, type) {
 			var t; inp.oninput = function () {
 				clearTimeout(t); var q = inp.value.trim(); if (q.length < 2) return;
@@ -336,32 +406,72 @@
 		}
 		sugg($('#as-crop'), $('#as-crops'), 'crop'); sugg($('#as-pest'), $('#as-pests'), 'pest');
 		var cur = $('#e-crop').value; if (cur) { $('#as-crop').value = cur; $('#as-crop').oninput(); }
+		var res = $('#as-res');
+
+		/* Mittel in das Eintragsformular übernehmen (Wartefrist und Menge nur mit Kultur). */
+		function pick(m, crop, pest, b) {
+			if (b) { b.disabled = true; b.textContent = '…'; }
+			var go = crop ? api(base + 'detail?reg=' + encodeURIComponent(m.reg_nr) + '&crop=' + encodeURIComponent(crop) + '&pest=' + encodeURIComponent(pest)) : Promise.resolve(null);
+			go.then(function (d) {
+				$('#e-product').value = m.name; $('#e-reg').value = m.reg_nr;
+				var note = [], filled = false;
+				if (d) {
+					if (d.wait_days !== null && d.wait_days !== undefined) $('#e-wait').value = d.wait_days;
+					if (pest && !$('#e-reason').value) $('#e-reason').value = pest;
+					if (!$('#e-crop').value) $('#e-crop').value = crop;
+					if (d.rate_amount !== null && d.rate_amount !== undefined && d.rate_unit) {
+						var uo = Array.prototype.filter.call($('#e-unit').options, function (o) { return o.value.toLowerCase() === d.rate_unit.toLowerCase(); })[0];
+						if (uo && $('#e-amtbox').style.display !== 'none') { $('#e-unit').value = uo.value; $('#e-amt').value = String(d.rate_amount); filled = true; }
+					}
+				}
+				note.push(esc(m.name) + ' übernommen (Zul.-Nr. ' + esc(m.reg_nr) + ').');
+				if (!d) note.push('Für Wartefrist und Aufwandmenge im Assistenten zuerst die Kultur wählen und das Mittel suchen.');
+				else note.push(d.wait_days != null ? 'Wartefrist ' + d.wait_days + ' Tage.' : 'Keine Wartefrist im Register gefunden – bitte Etikett prüfen.');
+				if (d && d.rate) note.push('Aufwandmenge laut Register: ' + esc(d.rate) + (d.water ? ', Wasser ' + esc(d.water) : '') + (filled ? ' – Menge als Vorschlag eingetragen, bitte prüfen.' : ' – bitte selbst eintragen.'));
+				if (d && d.conditions && d.conditions.length) note.push('Auflage: ' + esc(d.conditions.join(' · ')));
+				var ph = $('#e-pshint'); if (ph) ph.innerHTML = note.join(' ');
+				close();
+			}).catch(function (e) { if (b) { b.disabled = false; b.textContent = 'Übernehmen'; } msg(e.message, true); });
+		}
+		function showResults(r, heading, crop, pest) {
+			var stand = String(r.at || '').replace(/^(\d+)-(\d+)-(\d+) (\d+:\d+).*$/, '$3.$2.$1 $4 Uhr');
+			var h = '<p><strong>' + heading + ' (Stand ' + esc(stand) + '):</strong></p>';
+			if (!r.items.length) h += '<p>Keine freigegebenen Mittel gefunden. Prüfen Sie die Schreibweise oder lassen Sie den Schädling weg.</p>';
+			else h += '<ul class="fb-alist">' + r.items.map(function (m, i) {
+				return '<li><div><strong>' + esc(m.name) + '</strong> <small>Zul.-Nr. ' + esc(m.reg_nr) + (m.actives.length ? ' · ' + esc(m.actives.join(', ')) : '') + (m.expiry ? ' · bis ' + esc(m.expiry) : '') + '</small>' + (m.bio ? ' ' + chip('Bio-Produkt laut BAES', 'good') : '') + '</div><button type="button" class="fb-btn sec" data-i="' + i + '">Übernehmen</button></li>';
+			}).join('') + '</ul>' + (r.total > r.items.length ? '<p><small>' + r.total + ' Treffer, die ersten ' + r.items.length + ' werden angezeigt. Bitte Suche einschränken.</small></p>' : '');
+			h += '<p class="fb-ahint">Quelle: <a href="' + esc(r.register) + '" target="_blank" rel="noopener">' + esc(r.source) + '</a>. Maßgeblich sind Etikett und Register, bitte dort die Anwendung prüfen.</p>';
+			res.innerHTML = h;
+			res.querySelectorAll('button[data-i]').forEach(function (b) { b.onclick = function () { pick(r.items[+b.dataset.i], crop, pest, b); }; });
+		}
 		$('#as-go').onclick = function () {
-			var crop = $('#as-crop').value.trim(), pest = $('#as-pest').value.trim(), res = $('#as-res');
+			var crop = $('#as-crop').value.trim(), pest = $('#as-pest').value.trim();
 			if (!crop) { res.innerHTML = '<p class="fb-aerr">Bitte eine Kultur wählen.</p>'; return; }
 			res.innerHTML = '<p>Abfrage läuft …</p>';
-			api(base + 'search', { method: 'POST', body: { crop: crop, pest: pest, bio: $('#as-bio').checked } }).then(function (r) {
-				var stand = String(r.at || '').replace(/^(\d+)-(\d+)-(\d+) (\d+:\d+).*$/, '$3.$2.$1 $4 Uhr');
-				var h = '<p><strong>Laut BAES sind für ' + esc(crop) + (pest ? ' und ' + esc(pest) : '') + ' freigegeben (Stand ' + esc(stand) + '):</strong></p>';
-				if (!r.items.length) h += '<p>Keine freigegebenen Mittel gefunden. Prüfen Sie die Schreibweise oder lassen Sie den Schädling weg.</p>';
-				else h += '<ul class="fb-alist">' + r.items.map(function (m, i) {
-					return '<li><div><strong>' + esc(m.name) + '</strong> <small>Zul.-Nr. ' + esc(m.reg_nr) + (m.actives.length ? ' · ' + esc(m.actives.join(', ')) : '') + (m.expiry ? ' · bis ' + esc(m.expiry) : '') + '</small>' + (m.bio ? ' ' + chip('Bio-Produkt laut BAES', 'good') : '') + '</div><button type="button" class="fb-btn sec" data-i="' + i + '">Übernehmen</button></li>';
-				}).join('') + '</ul>' + (r.total > r.items.length ? '<p><small>' + r.total + ' Treffer, die ersten ' + r.items.length + ' werden angezeigt. Bitte Suche einschränken.</small></p>' : '');
-				h += '<p class="fb-ahint">Quelle: <a href="' + esc(r.register) + '" target="_blank" rel="noopener">' + esc(r.source) + '</a>. Maßgeblich sind Etikett und Register, bitte dort die Anwendung prüfen.</p>';
-				res.innerHTML = h;
-				res.querySelectorAll('button[data-i]').forEach(function (b) {
-					b.onclick = function () {
-						var m = r.items[+b.dataset.i]; b.disabled = true; b.textContent = '…';
-						api(base + 'detail?reg=' + encodeURIComponent(m.reg_nr) + '&crop=' + encodeURIComponent(crop) + '&pest=' + encodeURIComponent(pest)).then(function (d) {
-							$('#e-product').value = m.name; $('#e-reg').value = m.reg_nr;
-							if (d.wait_days !== null && d.wait_days !== undefined) $('#e-wait').value = d.wait_days;
-							if (pest && !$('#e-reason').value) $('#e-reason').value = pest;
-							if (!$('#e-crop').value) $('#e-crop').value = crop;
-							res.innerHTML = '<p><strong>' + esc(m.name) + '</strong> übernommen (Zul.-Nr. ' + esc(m.reg_nr) + (d.wait_days != null ? ', Wartefrist ' + d.wait_days + ' Tage' : ', keine Wartefrist im Register gefunden – bitte Etikett prüfen') + ').' + (d.rate ? '<br><small>Aufwandmenge laut Register: ' + esc(d.rate) + '</small>' : '') + (d.conditions && d.conditions.length ? '<br><small>Auflage: ' + esc(d.conditions.join(' · ')) + '</small>' : '') + '</p>';
-						}).catch(function (e) { b.disabled = false; b.textContent = 'Übernehmen'; msg(e.message, true); });
-					};
+			api(base + 'search', { method: 'POST', body: { crop: crop, pest: pest, bio: $('#as-bio').checked } })
+				.then(function (r) { showResults(r, 'Laut BAES sind für ' + esc(crop) + (pest ? ' und ' + esc(pest) : '') + ' freigegeben', crop, pest); })
+				.catch(function (e) { res.innerHTML = '<p class="fb-aerr">' + esc(e.message) + '</p>'; });
+		};
+		$('#as-photo').onchange = function () {
+			var file = this.files && this.files[0], st = $('#as-ocr'); if (!file) return;
+			res.innerHTML = '';
+			st.textContent = 'Foto wird vorbereitet …';
+			shrinkImage(file).then(function (blob) {
+				return getOcr(function (t) { st.textContent = t; }).then(function (w) { st.textContent = 'Text wird gelesen …'; return w.recognize(blob); });
+			}).then(function (out) {
+				var hints = labelHints(out.data.text || ''), tries = hints.regs.concat(hints.names);
+				if (!tries.length) { st.textContent = 'Auf dem Foto wurde keine Zulassungsnummer oder kein Name erkannt. Bitte näher und gerade fotografieren, oder per Suche arbeiten.'; return; }
+				st.textContent = 'Suche im Register nach: ' + tries.join(', ');
+				var crop = $('#as-crop').value.trim(), pest = $('#as-pest').value.trim();
+				var seen = {}, items = [], last = null;
+				return tries.reduce(function (pr, q) {
+					return pr.then(function () { return api(base + 'search', { method: 'POST', body: { q: q } }).then(function (r) { last = r; r.items.forEach(function (m) { if (!seen[m.reg_nr] && items.length < 10) { seen[m.reg_nr] = 1; items.push(m); } }); }).catch(function () {}); });
+				}, Promise.resolve()).then(function () {
+					if (!last) { st.textContent = 'Das Register ist gerade nicht erreichbar. Bitte später erneut versuchen.'; return; }
+					st.textContent = 'Erkannt: ' + tries.join(', ') + '. Bitte das richtige Mittel bestätigen.';
+					showResults({ items: items, total: items.length, at: last.at, register: last.register, source: last.source }, 'Passende Mittel zum Etikett', crop, pest);
 				});
-			}).catch(function (e) { res.innerHTML = '<p class="fb-aerr">' + esc(e.message) + '</p>'; });
+			}).catch(function (e) { st.textContent = e.message || 'Die Texterkennung ist fehlgeschlagen.'; });
 		};
 	}
 	function knownProducts() {

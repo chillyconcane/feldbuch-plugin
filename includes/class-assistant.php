@@ -35,7 +35,7 @@ class Feldbuch_Assistant {
 		);
 		if ( 'POST' === $method ) {
 			$args['headers']['Content-Type'] = 'application/json';
-			$args['body']                    = wp_json_encode( $body );
+			$args['body']                    = $body ? wp_json_encode( $body ) : '{}';
 			$res                             = wp_remote_post( $url, $args );
 		} else {
 			$res = wp_remote_get( $url, $args );
@@ -80,10 +80,17 @@ class Feldbuch_Assistant {
 		$p    = $req->get_json_params() ?: array();
 		$crop = self::s( $p['crop'] ?? '' );
 		$pest = self::s( $p['pest'] ?? '' );
-		if ( '' === $crop ) {
+		$q    = self::s( $p['q'] ?? '' );
+		if ( '' === $crop && '' === $q ) {
 			return new WP_Error( 'feldbuch_psm', 'Bitte eine Kultur angeben.', array( 'status' => 400 ) );
 		}
-		$body = array( 'crop' => array( $crop ), 'state' => array( 'AUTHORIZED', 'APPROVED' ) );
+		$body = array( 'state' => array( 'AUTHORIZED', 'APPROVED' ) );
+		if ( '' !== $crop ) {
+			$body['crop'] = array( $crop );
+		}
+		if ( '' !== $q ) {
+			$body['tradenameOrRegisterNumber'] = array( $q );
+		}
 		if ( '' !== $pest ) {
 			$body['pest'] = array( $pest );
 		}
@@ -122,6 +129,19 @@ class Feldbuch_Assistant {
 		return $out;
 	}
 
+	/** Zahl aus dem Register bereinigen: Leerzeichen weg, Tausenderpunkt (1.500) entfernen, Komma als Dezimalzeichen. */
+	private static function num( $v ) {
+		$v = trim( self::s( $v ) );
+		if ( '' === $v ) {
+			return null;
+		}
+		if ( preg_match( '/^\d{1,3}(\.\d{3})+$/', $v ) ) {
+			$v = str_replace( '.', '', $v );
+		}
+		$v = str_replace( ',', '.', $v );
+		return is_numeric( $v ) ? (float) $v : null;
+	}
+
 	/** Wartezeit und Aufwandmenge der passenden Indikation eines Mittels. */
 	public static function detail( $req ) {
 		$reg  = self::s( $req->get_param( 'reg' ) );
@@ -130,7 +150,10 @@ class Feldbuch_Assistant {
 		if ( ! preg_match( '/^[0-9A-Za-z\-\/]+$/', $reg ) ) {
 			return new WP_Error( 'feldbuch_psm', 'Ungültige Zulassungsnummer.', array( 'status' => 400 ) );
 		}
-		$body = array( 'crop' => array( $crop ) );
+		$body = array();
+		if ( '' !== $crop ) {
+			$body['crop'] = array( $crop );
+		}
 		if ( '' !== $pest ) {
 			$body['pest'] = array( $pest );
 		}
@@ -144,6 +167,9 @@ class Feldbuch_Assistant {
 		}
 		$waits = array();
 		$rate  = '';
+		$ramt  = null;
+		$runit = '';
+		$water = '';
 		$cond  = array();
 		foreach ( array_slice( $list, 0, 5 ) as $ind ) {
 			$nr = self::s( $ind['indicationNr'] ?? '' );
@@ -162,7 +188,12 @@ class Feldbuch_Assistant {
 			}
 			if ( '' === $rate && ! empty( $x['applicationRate'][0] ) ) {
 				$a    = $x['applicationRate'][0];
-				$rate = trim( self::s( $a['explanations'] ?? '' ) . ' ' . self::s( $a['amount'] ?? '' ) . ' ' . self::s( $a['unit'] ?? '' ) );
+				$rate  = trim( self::s( $a['explanations'] ?? '' ) . ' ' . self::s( $a['amount'] ?? '' ) . ' ' . self::s( $a['unit'] ?? '' ) );
+				$ramt  = self::num( $a['amount'] ?? '' );
+				$runit = trim( self::s( $a['unit'] ?? '' ) );
+				$wf    = self::num( $a['waterVolumeFrom'] ?? '' );
+				$wt    = self::num( $a['waterVolumeTo'] ?? '' );
+				$water = null === $wt ? '' : ( ( null !== $wf ? rtrim( rtrim( number_format( $wf, 1, ',', '.' ), '0' ), ',' ) . ' bis ' : '' ) . rtrim( rtrim( number_format( $wt, 1, ',', '.' ), '0' ), ',' ) . ' ' . self::s( $a['waterVolumeUnit'] ?? '' ) );
 			}
 			foreach ( (array) ( $x['otherConditionsAndStatement'] ?? array() ) as $c ) {
 				$t = self::s( is_array( $c ) ? ( $c['wording'] ?? '' ) : $c );
@@ -175,6 +206,9 @@ class Feldbuch_Assistant {
 			'reg_nr'     => $reg,
 			'wait_days'  => $waits ? max( $waits ) : null,
 			'rate'       => $rate,
+			'rate_amount' => $ramt,
+			'rate_unit'  => $runit,
+			'water'      => $water ?? '',
 			'conditions' => $cond,
 			'at'         => $l['at'],
 			'register'   => self::REGISTER,

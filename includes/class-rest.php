@@ -153,6 +153,7 @@ class Feldbuch_REST {
 			'country'  => $row->country,
 			'organic'  => $row->organic,
 			'organic_since' => $row->organic_since,
+			'ident_id' => $row->ident_id ? (int) $row->ident_id : null,
 			'area_ha'  => (float) $row->area_ha,
 			'notes'    => $row->notes,
 			'geometry' => $with_geo && $row->geojson ? json_decode( $row->geojson, true ) : null,
@@ -167,7 +168,7 @@ class Feldbuch_REST {
 		return array_map( array( __CLASS__, 'field_out' ), $rows );
 	}
 
-	private static function field_data( $p, $require_geo ) {
+	private static function field_data( $p, $require_geo, $farm_id = 0 ) {
 		$name = sanitize_text_field( (string) ( $p['name'] ?? '' ) );
 		if ( '' === $name ) {
 			return new WP_Error( 'feldbuch_name', 'Name der Fläche fehlt.', array( 'status' => 400 ) );
@@ -189,6 +190,12 @@ class Feldbuch_REST {
 		if ( isset( $p['organic_since'] ) ) {
 			$data['organic_since'] = self::date_or_null( $p['organic_since'] );
 		}
+		if ( array_key_exists( 'ident_id', $p ) ) {
+			global $wpdb;
+			$iid = (int) $p['ident_id'];
+			$ok  = $iid && $farm_id && $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . Feldbuch_DB::t( 'farm_ident' ) . ' WHERE id=%d AND farm_id=%d', $iid, $farm_id ) );
+			$data['ident_id'] = $ok ? $iid : null;
+		}
 		if ( isset( $p['geometry'] ) && $p['geometry'] ) {
 			$geo = Feldbuch_Geo::normalize( $p['geometry'] );
 			if ( ! $geo ) {
@@ -204,7 +211,7 @@ class Feldbuch_REST {
 
 	public static function field_create( $req ) {
 		global $wpdb;
-		$data = self::field_data( $req->get_json_params() ?: $req->get_params(), true );
+		$data = self::field_data( $req->get_json_params() ?: $req->get_params(), true, (int) ( $req->get_url_params()['id'] ?? 0 ) );
 		if ( is_wp_error( $data ) ) {
 			return $data;
 		}
@@ -216,7 +223,7 @@ class Feldbuch_REST {
 
 	public static function field_update( $req ) {
 		global $wpdb;
-		$data = self::field_data( $req->get_json_params() ?: $req->get_params(), false );
+		$data = self::field_data( $req->get_json_params() ?: $req->get_params(), false, (int) ( $req->get_url_params()['id'] ?? 0 ) );
 		if ( is_wp_error( $data ) ) {
 			return $data;
 		}
