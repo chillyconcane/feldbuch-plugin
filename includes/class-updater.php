@@ -39,29 +39,64 @@ class Feldbuch_Updater {
 		return plugin_basename( FELDBUCH_DIR . 'feldbuch.php' );
 	}
 
-	/** Neuestes Release (1 h zwischengespeichert), oder null. */
+	/** Neuestes Release (1 h zwischengespeichert, Fehler 10 min), oder null. */
 	private static function latest() {
 		$rel = get_site_transient( self::TRANSIENT );
-		if ( false === $rel ) {
-			$res = wp_remote_get(
-				'https://api.github.com/repos/' . self::REPO . '/releases/latest',
-				array( 'timeout' => 10, 'headers' => array( 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'Feldbuch-Updater' ) )
-			);
-			$rel = array();
-			if ( ! is_wp_error( $res ) && 200 === wp_remote_retrieve_response_code( $res ) ) {
-				$j = json_decode( wp_remote_retrieve_body( $res ), true );
-				if ( is_array( $j ) && ! empty( $j['tag_name'] ) && ! empty( $j['zipball_url'] ) ) {
-					$rel = array(
-						'version' => ltrim( (string) $j['tag_name'], 'vV' ),
-						'zip'     => (string) $j['zipball_url'],
-						'url'     => (string) ( $j['html_url'] ?? '' ),
-						'notes'   => (string) ( $j['body'] ?? '' ),
-					);
-				}
-			}
-			set_site_transient( self::TRANSIENT, $rel, HOUR_IN_SECONDS );
+		if ( false !== $rel ) {
+			return empty( $rel ) ? null : $rel;
 		}
-		return empty( $rel ) ? null : $rel;
+		$rel = self::from_api();
+		if ( ! $rel ) {
+			$rel = self::from_redirect();
+		}
+		update_option( 'feldbuch_update_status', array( 'time' => time(), 'ok' => (bool) $rel, 'version' => $rel ? $rel['version'] : '', 'note' => self::$note ), false );
+		set_site_transient( self::TRANSIENT, $rel ? $rel : array(), $rel ? HOUR_IN_SECONDS : 10 * MINUTE_IN_SECONDS );
+		return $rel;
+	}
+
+	private static $note = '';
+
+	private static function from_api() {
+		$res = wp_remote_get(
+			'https://api.github.com/repos/' . self::REPO . '/releases/latest',
+			array( 'timeout' => 10, 'headers' => array( 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'Feldbuch-Updater' ) )
+		);
+		if ( is_wp_error( $res ) ) {
+			self::$note = 'API: ' . $res->get_error_message();
+			return null;
+		}
+		$code = wp_remote_retrieve_response_code( $res );
+		if ( 200 !== $code ) {
+			self::$note = 'API: HTTP ' . $code;
+			return null;
+		}
+		$j = json_decode( wp_remote_retrieve_body( $res ), true );
+		if ( is_array( $j ) && ! empty( $j['tag_name'] ) && ! empty( $j['zipball_url'] ) ) {
+			return array( 'version' => ltrim( (string) $j['tag_name'], 'vV' ), 'zip' => (string) $j['zipball_url'], 'url' => (string) ( $j['html_url'] ?? '' ), 'notes' => (string) ( $j['body'] ?? '' ) );
+		}
+		self::$note = 'API: unerwartete Antwort';
+		return null;
+	}
+
+	/** Ausweichweg ohne API-Limit: github.com/.../releases/latest leitet auf den Tag um. */
+	private static function from_redirect() {
+		$res = wp_remote_head( 'https://github.com/' . self::REPO . '/releases/latest', array( 'timeout' => 10, 'redirection' => 0, 'headers' => array( 'User-Agent' => 'Feldbuch-Updater' ) ) );
+		if ( is_wp_error( $res ) ) {
+			self::$note .= ' | Weiterleitung: ' . $res->get_error_message();
+			return null;
+		}
+		$loc = (string) wp_remote_retrieve_header( $res, 'location' );
+		if ( preg_match( '#/releases/tag/(v?\d+\.\d+\.\d+)$#', $loc, $m ) ) {
+			$tag = $m[1];
+			return array(
+				'version' => ltrim( $tag, 'vV' ),
+				'zip'     => 'https://github.com/' . self::REPO . '/archive/refs/tags/' . $tag . '.zip',
+				'url'     => 'https://github.com/' . self::REPO . '/releases/tag/' . $tag,
+				'notes'   => '',
+			);
+		}
+		self::$note .= ' | Weiterleitung: HTTP ' . wp_remote_retrieve_response_code( $res );
+		return null;
 	}
 
 	public static function check( $transient ) {
