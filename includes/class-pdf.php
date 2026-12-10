@@ -78,7 +78,7 @@ class Feldbuch_PDF extends FPDF {
 		}
 		$pdf->Ln( 4 );
 		$pdf->SetFont( 'Arial', 'I', 7 );
-		$pdf->Cell( 0, 4, self::txt( 'Erstellt am ' . date_i18n( 'd.m.Y H:i' ) . ' mit Feldbuch. Die Angaben beruhen auf den Eingaben des Betriebs.' ), 0, 1 );
+		$pdf->Cell( 0, 4, self::txt( 'Erstellt am ' . date_i18n( 'd.m.Y H:i' ) . ' mit agridoc. Die Angaben beruhen auf den Eingaben des Betriebs.' ), 0, 1 );
 
 		nocache_headers();
 		$pdf->Output( 'I', 'aufzeichnungen-' . gmdate( 'Y-m-d' ) . '.pdf' );

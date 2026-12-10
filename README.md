@@ -1,4 +1,6 @@
-# Feldbuch – WordPress-Plugin
+# agridoc – Feldbuch (WordPress-Plugin)
+
+_Dokumentation leicht gemacht._ Das Portal heißt agridoc (agridoc.help), das Plugin behält den Namen/Slug `feldbuch` und das Shortcode `[feldbuch]`.
 
 Betriebsdokumentation für die Landwirtschaft (DACH): Flächen (Schläge, Rieden, Parzellen) per Satellitenkarte einzeichnen oder importieren, Arbeiten protokollieren (Pflanzenschutz, Düngung, Bodenbearbeitung, Aussaat, Ernte), Protokoll als PDF exportieren.
 

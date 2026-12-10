@@ -12,7 +12,7 @@ class Feldbuch_App {
 
 	public static function render() {
 		if ( ! is_user_logged_in() ) {
-			return '<p>Bitte <a href="' . esc_url( wp_login_url( get_permalink() ) ) . '">anmelden</a>, um das Feldbuch zu nutzen.</p>';
+			return '<p>Bitte <a href="' . esc_url( wp_login_url( get_permalink() ) ) . '">anmelden</a>, um agridoc zu nutzen.</p>';
 		}
 		$u = FELDBUCH_URL . 'assets/';
 		wp_enqueue_style( 'fb-leaflet', $u . 'vendor/leaflet/leaflet.css', array(), '1.9.4' );
@@ -31,8 +31,9 @@ class Feldbuch_App {
 				'canCreate'   => current_user_can( 'manage_options' ) || (bool) get_option( 'feldbuch_allow_signup', 0 ),
 				'leafletImgs' => $u . 'vendor/leaflet/images/',
 				'ocr'         => $u . 'vendor/tesseract/',
+				'icon'        => $u . 'agridoc-icon-256.png',
 			)
 		);
-		return '<div id="feldbuch-app" class="fb-app"><p>Feldbuch wird geladen …</p></div>';
+		return '<div id="feldbuch-app" class="fb-app"><p>agridoc wird geladen …</p></div>';
 	}
 }

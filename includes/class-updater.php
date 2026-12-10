@@ -113,6 +113,7 @@ class Feldbuch_Updater {
 				'new_version' => $rel['version'],
 				'url'         => $rel['url'],
 				'package'     => $rel['zip'],
+				'icons'       => array( '1x' => FELDBUCH_URL . 'assets/agridoc-icon-256.png', '2x' => FELDBUCH_URL . 'assets/agridoc-icon-256.png' ),
 			);
 		}
 		return $transient;
@@ -127,11 +128,12 @@ class Feldbuch_Updater {
 			return $result;
 		}
 		return (object) array(
-			'name'          => 'Feldbuch',
+			'name'          => 'agridoc',
 			'slug'          => 'feldbuch',
 			'version'       => $rel['version'],
 			'homepage'      => 'https://github.com/' . self::REPO,
 			'download_link' => $rel['zip'],
+			'icons'         => array( '1x' => FELDBUCH_URL . 'assets/agridoc-icon-256.png', '2x' => FELDBUCH_URL . 'assets/agridoc-icon-256.png' ),
 			'sections'      => array( 'changelog' => nl2br( esc_html( $rel['notes'] ) ) ),
 		);
 	}
@@ -176,6 +178,6 @@ class Feldbuch_Updater {
 			return;
 		}
 		delete_option( 'feldbuch_updated_notice' );
-		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( 'Feldbuch wurde' . ( $n['version'] ? ' auf Version ' . $n['version'] : '' ) . ' aktualisiert.' ) . '</p></div>';
+		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( 'agridoc wurde' . ( $n['version'] ? ' auf Version ' . $n['version'] : '' ) . ' aktualisiert.' ) . '</p></div>';
 	}
 }
