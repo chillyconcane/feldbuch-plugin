@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '5';
+	const DB_VERSION = '6';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -39,6 +39,7 @@ class Feldbuch_DB {
 			betriebsnummer VARCHAR(60) NOT NULL DEFAULT '',
 			anschrift TEXT NULL,
 			region VARCHAR(10) NOT NULL DEFAULT '',
+			country CHAR(2) NOT NULL DEFAULT 'AT',
 			bnr_key VARCHAR(60) NULL DEFAULT NULL,
 			created_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
@@ -61,6 +62,9 @@ class Feldbuch_DB {
 			kind VARCHAR(30) NOT NULL DEFAULT 'schlag',
 			crop VARCHAR(120) NOT NULL DEFAULT '',
 			ref_nr VARCHAR(60) NOT NULL DEFAULT '',
+			country CHAR(2) NOT NULL DEFAULT '',
+			organic VARCHAR(10) NOT NULL DEFAULT 'konv',
+			organic_since DATE NULL,
 			geojson LONGTEXT NULL,
 			area_ha DECIMAL(10,4) NOT NULL DEFAULT 0,
 			notes TEXT NULL,
@@ -101,6 +105,34 @@ class Feldbuch_DB {
 			PRIMARY KEY  (id),
 			KEY farm_date (farm_id,entry_date),
 			KEY field_id (field_id)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'plan' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			farm_id BIGINT UNSIGNED NOT NULL,
+			field_id BIGINT UNSIGNED NOT NULL,
+			plan_year SMALLINT NOT NULL,
+			crop VARCHAR(120) NOT NULL DEFAULT '',
+			variety VARCHAR(120) NOT NULL DEFAULT '',
+			sow_date DATE NULL,
+			harvest_date DATE NULL,
+			status VARCHAR(12) NOT NULL DEFAULT 'geplant',
+			notes TEXT NULL,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY farm_year (farm_id,plan_year),
+			KEY field_id (field_id)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'farm_ident' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			farm_id BIGINT UNSIGNED NOT NULL,
+			country CHAR(2) NOT NULL DEFAULT '',
+			kind VARCHAR(20) NOT NULL DEFAULT 'betriebsnr',
+			number VARCHAR(60) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY farm_id (farm_id)
 		) $c;" );
 
 		dbDelta( 'CREATE TABLE ' . self::t( 'device' ) . " (

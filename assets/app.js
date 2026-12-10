@@ -4,7 +4,7 @@
 	if (!C || !root) return;
 	L.Icon.Default.imagePath = C.leafletImgs;
 
-	var state = { farms: [], farm: null, fields: [], entries: [], devices: [], settings: { region: '', regions: [] }, tab: 'eintraege', sel: null, selDev: null };
+	var state = { farms: [], farm: null, fields: [], entries: [], devices: [], plans: [], idents: [], yields: [], settings: { region: '', country: 'AT', regions: [] }, planFrom: new Date().getFullYear() - 1, ertFrom: new Date().getFullYear() - 2, selPlan: null, tab: 'eintraege', sel: null, selDev: null };
 	var map, drawn, fieldLayer, tmpGeo = null;
 
 	var TYPES = { pflanzenschutz: 'Pflanzenschutz', pflanzenstaerkung: 'Pflanzenstärkung/Biologika', duengung: 'Düngung', bewaesserung: 'Bewässerung', bodenbearbeitung: 'Bodenbearbeitung', beikraut: 'Beikrautregulierung', aussaat: 'Aussaat', pflanzung: 'Pflanzung', schnitt: 'Schnitt/Laubarbeit', mahd: 'Mahd/Mulchen', beweidung: 'Beweidung', rodung: 'Rodung/Entnahme', bodenprobe: 'Bodenprobe/Analyse', kontrolle: 'Kontrolle/Monitoring', ernte: 'Ernte', sonstiges: 'Sonstiges' };
@@ -27,6 +27,10 @@
 		sonstiges: { prod: 'Bezeichnung', units: ['kg/ha', 'l/ha'], reason: 'Bemerkung' }
 	};
 	var DKINDS = { traktor: 'Traktor / Geräteträger', hacke: 'Hacke', striegel: 'Striegel', fraese: 'Fräse / Kreiselegge', bodenbearbeitung: 'Pflug / Grubber / Egge', spritze: 'Spritze / Sprühgerät', streuer: 'Streuer', mulcher: 'Mulcher', maehwerk: 'Mähwerk', saemaschine: 'Sämaschine / Pflanzmaschine', entlauber: 'Entlauber / Laub- / Ausdünngerät', vollernter: 'Vollernter', bewaesserung: 'Bewässerung', sonstiges: 'Sonstiges' };
+	var COUNTRIES = { AT: 'Österreich', DE: 'Deutschland', CH: 'Schweiz', LI: 'Liechtenstein', IT: 'Italien', SI: 'Slowenien', HU: 'Ungarn', CZ: 'Tschechien', SK: 'Slowakei', HR: 'Kroatien', FR: 'Frankreich', ES: 'Spanien', PL: 'Polen', RO: 'Rumänien', BG: 'Bulgarien', GR: 'Griechenland', PT: 'Portugal' };
+	var ORGANIC = { konv: 'konventionell', umstellung: 'in Umstellung', bio: 'Bio' };
+	var PSTATUS = { geplant: 'geplant', angebaut: 'angebaut', abgeschlossen: 'abgeschlossen' };
+	var IDKINDS = { betriebsnr: 'Betriebsnummer', uid: 'UID (Umsatzsteuer)', bio: 'Bio-Kontrollnummer', sonstige: 'Sonstige' };
 	var KINDS = { schlag: 'Schlag', ried: 'Ried', parzelle: 'Parzelle', 'grünland': 'Grünland', sonstiges: 'Sonstiges' };
 
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -70,8 +74,8 @@
 
 	function load() {
 		var f = '/farms/' + state.farm.id;
-		Promise.all([api(f + '/fields'), api(f + '/entries'), api(f + '/devices'), api(f + '/settings')]).then(function (r) {
-			state.fields = r[0]; state.entries = r[1]; state.devices = r[2]; state.settings = r[3]; render();
+		Promise.all([api(f + '/fields'), api(f + '/entries'), api(f + '/devices'), api(f + '/settings'), api(f + '/plans'), api(f + '/idents'), api(f + '/yields')]).then(function (r) {
+			state.fields = r[0]; state.entries = r[1]; state.devices = r[2]; state.settings = r[3]; state.plans = r[4]; state.idents = r[5]; state.yields = r[6]; render();
 		}).catch(function (e) { root.innerHTML = '<p>' + esc(e.message) + '</p>'; });
 	}
 
@@ -84,15 +88,18 @@
 			flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
 			eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
 			geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>',
-			export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>'
+			export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
+			planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+			ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+			betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'
 		};
 		function svg(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICO[k] + '</svg>'; }
 		root.innerHTML = '<div class="fb-head"><div class="fb-logo"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M12 13c-4 0-6-2-6-6 4 0 6 2 6 6zM12 11c0-3 2-5 6-5 0 3-2 5-6 5z"/></svg></div><div><small>Feldbuch</small>' + farmSel + '</div></div><div class="fb-shell"><div class="fb-tabs">' +
-			['eintraege:Einträge', 'flaechen:Flächen', 'geraete:Geräte', 'export:Export (PDF)'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
+			['eintraege:Einträge', 'planung:Planung', 'flaechen:Flächen', 'ertraege:Erträge', 'geraete:Geräte', 'export:Export (PDF)', 'betrieb:Betrieb'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
 			'</div><div class="fb-main"><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div></div></div>';
 		root.querySelectorAll('.fb-tabs button').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
 		var fs = $('#fb-farm'); if (fs) fs.onchange = function () { state.farm = state.farms.filter(function (f) { return f.id == fs.value; })[0]; load(); };
-		({ flaechen: viewFields, eintraege: viewEntries, geraete: viewDevices, export: viewExport })[state.tab]();
+		({ flaechen: viewFields, eintraege: viewEntries, planung: viewPlan, ertraege: viewYields, geraete: viewDevices, export: viewExport, betrieb: viewFarm })[state.tab]();
 	}
 
 	/* ---------- Flächen ---------- */
@@ -101,11 +108,13 @@
 		$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
 			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="ortho">Orthofoto AT</button></div></div>' +
 			'<div id="fb-map" class="fb-map"></div><div class="fb-row fb-below"><div class="fb-col">' +
-			'<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + '</small></span><span>' + fmtNum(f.area_ha, 2) + ' ha</span></li>'; }).join('') + '</ul>' +
+			'<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + (f.country ? ' · ' + esc(f.country) : '') + '</small></span><span>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? '<br>' + chip(ORGANIC[f.organic], f.organic === 'bio' ? 'good' : 'warn') : '') + '</span></li>'; }).join('') + '</ul>' +
 			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichnen Sie oben in der Karte ein Polygon (Symbol links in der Karte) oder importieren Sie Ihre Flächen.' : '') + '</p>') +
 			(w ? '<hr><div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen, dann Daten ergänzen.</small></p>' +
 				'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
-				'<label>Schlag-/Feldstücksnr. (optional)</label><input id="f-ref"><button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn sec" id="f-del" style="display:none">Löschen</button></div>' +
+				'<label>Schlag-/Feldstücksnr. (optional)</label><input id="f-ref">' +
+				'<div class="fb-grid3"><div><label>Land</label><select id="f-country">' + countryOpts(true) + '</select></div><div><label>Bio-Status</label><select id="f-org">' + opt(ORGANIC) + '</select></div><div><label>Bio seit</label><input type="date" id="f-orgs"></div></div>' +
+				'<button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn sec" id="f-del" style="display:none">Löschen</button></div>' +
 				'<hr><label>Import (GeoJSON oder Shapefile als .zip)</label><input type="file" id="f-imp" accept=".geojson,.json,.zip">' : '') +
 			'</div></div>';
 		initMap(w);
@@ -182,12 +191,12 @@
 		$('#fb-flist').querySelectorAll('li').forEach(function (li) { li.classList.toggle('on', +li.dataset.id === id); });
 		fieldLayer.eachLayer(function (l) { if (l._fid === id) map.fitBounds(l.getBounds().pad(0.3)); });
 		if (!canWrite()) return;
-		$('#f-name').value = f.name; $('#f-kind').value = f.kind; $('#f-crop').value = f.crop || ''; $('#f-ref').value = f.ref_nr || '';
+		$('#f-name').value = f.name; $('#f-kind').value = f.kind; $('#f-crop').value = f.crop || ''; $('#f-ref').value = f.ref_nr || ''; $('#f-country').value = f.country || ''; $('#f-org').value = f.organic || 'konv'; $('#f-orgs').value = f.organic_since || '';
 		$('#f-save').textContent = 'Änderungen speichern'; $('#f-del').style.display = '';
 	}
 
 	function saveField() {
-		var body = { name: $('#f-name').value, kind: $('#f-kind').value, crop: $('#f-crop').value, ref_nr: $('#f-ref').value };
+		var body = { name: $('#f-name').value, kind: $('#f-kind').value, crop: $('#f-crop').value, ref_nr: $('#f-ref').value, country: $('#f-country').value, organic: $('#f-org').value, organic_since: $('#f-orgs').value };
 		var f = state.fields.filter(function (x) { return x.id === state.sel; })[0];
 		var p;
 		if (f && !tmpGeo) p = api('/farms/' + state.farm.id + '/fields/' + f.id, { method: 'POST', body: body });
@@ -258,6 +267,16 @@
 		};
 		$('#e-dev').onchange = function () { $('#e-newdev').style.display = this.value === '__new' ? '' : 'none'; };
 		typ.onchange();
+		var sug = function () {
+			var ids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; }), c = $('#e-crop'), y = +($('#e-date').value || '').slice(0, 4);
+			var pc = ids.length === 1 ? planCrop(ids[0], y) : '';
+			if (c.value === (c.dataset.sug || '')) c.value = '';
+			c.dataset.sug = pc; c.placeholder = pc ? 'Plan ' + y + ': ' + pc : '';
+			if (pc && !c.value) c.value = pc;
+		};
+		root.querySelectorAll('.e-f').forEach(function (b) { b.onchange = sug; });
+		$('#e-date').onchange = sug;
+		sug();
 		$('#e-save').onclick = saveEntry;
 		root.querySelectorAll('.fb-btn.del').forEach(function (b) { b.onclick = function () { if (confirm('Eintrag löschen?')) api('/farms/' + state.farm.id + '/entries/' + b.dataset.id, { method: 'DELETE' }).then(load); }; });
 	}
@@ -273,6 +292,90 @@
 		if (dv === '__new') { body.device_name = $('#e-devname').value; body.device_kind = $('#e-devkind').value; } else if (dv) body.device_id = +dv;
 		body.hours = $('#e-hours').value;
 		api('/farms/' + state.farm.id + '/entries', { method: 'POST', body: body }).then(function (r) { load(); setTimeout(function () { msg(r.created + ' Eintrag/Einträge gespeichert.' + (r.warnings && r.warnings.length ? ' Hinweis: ' + r.warnings.join(' ') : ''), !!(r.warnings && r.warnings.length)); }, 400); }).catch(function (e) { msg(e.message, true); });
+	}
+
+	/* ---------- Planung ---------- */
+	function countryOpts(empty) {
+		return (empty ? '<option value="">wie Betrieb (' + esc(state.settings.country || 'AT') + ')</option>' : '') + Object.keys(COUNTRIES).map(function (c) { return '<option value="' + c + '">' + esc(COUNTRIES[c]) + '</option>'; }).join('');
+	}
+	function planOf(fid, y) { return state.plans.filter(function (p) { return p.field_id === fid && p.year === y; }); }
+	function planCrop(fid, y) { var p = planOf(fid, y)[0]; return p ? p.crop : ''; }
+	function viewPlan() {
+		var w = canWrite(), y0 = state.planFrom, years = [y0, y0 + 1, y0 + 2, y0 + 3, y0 + 4], cy = new Date().getFullYear();
+		var head = '<tr><th>Fläche</th>' + years.map(function (y) { return '<th' + (y === cy ? ' class="fb-cur"' : '') + '>' + y + '</th>'; }).join('') + '</tr>';
+		var rows = state.fields.map(function (f) {
+			return '<tr><th scope="row">' + esc(f.name) + '<br><small>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? ' · ' + esc(ORGANIC[f.organic]) : '') + '</small></th>' + years.map(function (y) {
+				var ps = planOf(f.id, y), prev = planCrop(f.id, y - 1), prev2 = planCrop(f.id, y - 2), warn = '';
+				if (ps[0] && prev && ps[0].crop.toLowerCase() === prev.toLowerCase()) warn = prev2 && prev2.toLowerCase() === prev.toLowerCase() ? 'bad' : 'warn';
+				var inner = ps.length ? ps.map(function (p) { return '<div class="fb-pc ' + esc(p.status) + '">' + esc(p.crop) + (p.variety ? '<br><small>' + esc(p.variety) + '</small>' : '') + '</div>'; }).join('') + (warn ? chip(warn === 'bad' ? 'Selbstfolge 3 Jahre' : 'Selbstfolge', warn) : '') : (w ? '<span class="fb-plus">+</span>' : '');
+				return '<td class="fb-cell" data-f="' + f.id + '" data-y="' + y + '">' + inner + '</td>';
+			}).join('') + '</tr>';
+		}).join('') || '<tr><td colspan="6">Zuerst Flächen anlegen.</td></tr>';
+		$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-base"><button type="button" id="p-prev">‹ früher</button><button type="button" id="p-next">später ›</button></div><small>Fruchtfolge über 5 Jahre. Klick auf ein Feld, um die Kultur zu planen. Hinweise zu Selbstfolge sind allgemein, Vorgaben je Land und Programm prüfen.</small></div>' +
+			'<div style="overflow:auto"><table class="fb-table fb-plan"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div><div id="p-form"></div>';
+		$('#p-prev').onclick = function () { state.planFrom--; viewPlan(); };
+		$('#p-next').onclick = function () { state.planFrom++; viewPlan(); };
+		root.querySelectorAll('.fb-cell').forEach(function (td) { td.onclick = function () { planForm(+td.dataset.f, +td.dataset.y); }; });
+		if (state.selPlan) planForm(state.selPlan.f, state.selPlan.y, state.selPlan.id);
+	}
+	function planForm(fid, y, pid) {
+		state.selPlan = { f: fid, y: y, id: pid || null };
+		var w = canWrite(), f = state.fields.filter(function (x) { return x.id === fid; })[0]; if (!f) return;
+		var ps = planOf(fid, y), p = pid ? ps.filter(function (x) { return x.id === pid; })[0] : (ps.length ? null : null);
+		p = p || { crop: '', variety: '', status: 'geplant', sow_date: '', harvest_date: '', notes: '' };
+		var list = ps.length ? '<p><small>Bereits geplant: ' + ps.map(function (x) { return '<a href="#" class="fb-pe" data-id="' + x.id + '">' + esc(x.crop) + '</a>'; }).join(', ') + '</small></p>' : '';
+		$('#p-form').innerHTML = '<div class="fb-col" style="margin-top:16px;max-width:720px"><strong>' + esc(f.name) + ' · ' + y + (p.id ? '' : ' · neue Kultur') + '</strong>' + list +
+			'<div class="fb-grid2"><div><label>Kultur</label><input id="p-crop" list="p-croplist" value="' + esc(p.crop) + '"><datalist id="p-croplist">' + knownCrops() + '</datalist></div><div><label>Sorte</label><input id="p-var" value="' + esc(p.variety) + '"></div></div>' +
+			'<div class="fb-grid3"><div><label>Aussaat / Pflanzung</label><input type="date" id="p-sow" value="' + esc(p.sow_date || '') + '"></div><div><label>Ernte</label><input type="date" id="p-har" value="' + esc(p.harvest_date || '') + '"></div><div><label>Status</label><select id="p-st">' + opt(PSTATUS) + '</select></div></div>' +
+			'<label>Bemerkung</label><input id="p-notes" value="' + esc(p.notes || '') + '">' +
+			(w ? '<button class="fb-btn" id="p-save">Speichern</button> ' + (p.id ? '<button class="fb-btn sec" id="p-del">Löschen</button> ' : '') + '<button class="fb-btn sec" id="p-close">Schließen</button>' : '') + '</div>';
+		$('#p-st').value = p.status;
+		root.querySelectorAll('.fb-pe').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); planForm(fid, y, +a.dataset.id); }; });
+		var sv = $('#p-save'); if (!sv) return;
+		var fin = function () { state.selPlan = null; load(); };
+		sv.onclick = function () {
+			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { id: p.id || 0, field_id: fid, year: y, crop: $('#p-crop').value, variety: $('#p-var').value, sow_date: $('#p-sow').value, harvest_date: $('#p-har').value, status: $('#p-st').value, notes: $('#p-notes').value } }).then(fin).catch(function (e) { msg(e.message, true); });
+		};
+		$('#p-close').onclick = function () { state.selPlan = null; $('#p-form').innerHTML = ''; };
+		var dl = $('#p-del'); if (dl) dl.onclick = function () { if (confirm('Planung löschen?')) api('/farms/' + state.farm.id + '/plans/' + p.id, { method: 'DELETE' }).then(fin); };
+	}
+	function knownCrops() {
+		var seen = {}, out = [];
+		state.plans.map(function (p) { return p.crop; }).concat(state.fields.map(function (f) { return f.crop; })).concat(state.entries.map(function (e) { return e.crop; })).forEach(function (c) { if (c && !seen[c.toLowerCase()]) { seen[c.toLowerCase()] = 1; out.push(c); } });
+		['Winterweizen', 'Wintergerste', 'Roggen', 'Hafer', 'Mais', 'Sojabohne', 'Raps', 'Kartoffel', 'Zuckerrübe', 'Kleegras', 'Luzerne', 'Wein', 'Apfel', 'Grünland'].forEach(function (c) { if (!seen[c.toLowerCase()]) out.push(c); });
+		return out.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
+	}
+
+	/* ---------- Erträge ---------- */
+	function viewYields() {
+		var y0 = state.ertFrom, y1 = y0 + 2, rows = state.yields.filter(function (r) { return r.year >= y0 && r.year <= y1; });
+		function prev(r) { var m = state.yields.filter(function (x) { return x.field_id === r.field_id && x.year === r.year - 1 && x.unit === r.unit; })[0]; return m && m.per_ha != null ? m.per_ha : null; }
+		var body = rows.map(function (r) {
+			var pv = prev(r), d = pv != null && r.per_ha != null ? r.per_ha - pv : null;
+			return '<tr><td>' + r.year + '</td><td>' + esc(r.field_name) + '</td><td>' + esc(r.crop || planCrop(r.field_id, r.year) || '–') + '</td><td>' + (r.total != null ? fmtNum(r.total, 2) + ' ' + esc((r.unit || '').replace(/\/ha$/, '')) : '–') + '</td><td>' + (r.per_ha != null ? fmtNum(r.per_ha, 2) + ' ' + esc(r.unit) : '–') + '</td><td>' + (d != null ? '<span class="' + (d >= 0 ? 'fb-up' : 'fb-down') + '">' + (d >= 0 ? '+' : '') + fmtNum(d, 2) + '</span>' : '') + '</td></tr>';
+		}).join('') || '<tr><td colspan="6">Keine Ernte-Einträge in diesem Zeitraum. Erfassen Sie Ernten unter „Einträge“ (Tätigkeit „Ernte“) mit Menge und Einheit.</td></tr>';
+		$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-base"><button type="button" id="y-prev">‹ früher</button><button type="button" id="y-next">später ›</button></div><small>Erträge ' + y0 + ' bis ' + y1 + ' aus den Ernte-Einträgen (Menge je Fläche).</small></div>' +
+			'<div style="overflow:auto"><table class="fb-table"><thead><tr><th>Jahr</th><th>Fläche</th><th>Kultur</th><th>Menge gesamt</th><th>Ertrag je ha</th><th>zum Vorjahr</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+		$('#y-prev').onclick = function () { state.ertFrom--; viewYields(); };
+		$('#y-next').onclick = function () { state.ertFrom++; viewYields(); };
+	}
+
+	/* ---------- Betrieb ---------- */
+	function viewFarm() {
+		var own = state.farm.role === 'owner';
+		var list = state.idents.map(function (i) { return '<li style="cursor:default"><span>' + esc(COUNTRIES[i.country] || i.country) + ' · ' + esc(IDKINDS[i.kind] || i.kind) + '<br><strong style="font-weight:600">' + esc(i.number) + '</strong></span>' + (own ? '<button class="fb-btn del" data-id="' + i.id + '">×</button>' : '') + '</li>'; }).join('');
+		$('#fb-body').innerHTML = '<div class="fb-row"><div class="fb-col" style="max-width:640px"><strong>' + esc(state.farm.name) + '</strong>' +
+			'<p><small>Betriebsnummer laut Anlage: ' + esc(state.farm.betriebsnummer || '–') + '</small></p>' +
+			'<label>Land des Betriebs</label>' + (own ? '<select id="b-country">' + countryOpts(false) + '</select>' : '<input disabled value="' + esc(COUNTRIES[state.settings.country] || state.settings.country) + '">') +
+			'<hr><strong>Kennungen</strong><p><small>Betriebsnummer, UID oder Bio-Kontrollnummer je Land. Für Flächen im Ausland tragen Sie die dortige Nummer ein.</small></p>' +
+			'<ul class="fb-list">' + (list || '<li style="cursor:default">Noch keine Kennungen.</li>') + '</ul>' +
+			(own ? '<div class="fb-grid3"><div><label>Land</label><select id="i-country">' + countryOpts(false) + '</select></div><div><label>Art</label><select id="i-kind">' + opt(IDKINDS) + '</select></div><div><label>Nummer</label><input id="i-num"></div></div><button class="fb-btn" id="i-add">Kennung hinzufügen</button>' : '') +
+			'</div></div>';
+		if (!own) return;
+		$('#b-country').value = state.settings.country || 'AT'; $('#i-country').value = state.settings.country || 'AT';
+		$('#b-country').onchange = function () { api('/farms/' + state.farm.id + '/settings', { method: 'POST', body: { country: this.value } }).then(load); };
+		$('#i-add').onclick = function () { api('/farms/' + state.farm.id + '/idents', { method: 'POST', body: { country: $('#i-country').value, kind: $('#i-kind').value, number: $('#i-num').value } }).then(load).catch(function (e) { msg(e.message, true); }); };
+		root.querySelectorAll('.fb-btn.del').forEach(function (b) { b.onclick = function () { if (confirm('Kennung entfernen?')) api('/farms/' + state.farm.id + '/idents/' + b.dataset.id, { method: 'DELETE' }).then(load); }; });
 	}
 
 	/* ---------- Geräte ---------- */

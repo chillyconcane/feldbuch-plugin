@@ -45,6 +45,8 @@ class Feldbuch_REST {
 		$r( '/farms/(?P<id>\d+)/devices/(?P<did>\d+)', 'DELETE', array( __CLASS__, 'device_delete' ), array( __CLASS__, 'perm_owner' ), $farm );
 		$r( '/farms/(?P<id>\d+)/devices/(?P<did>\d+)/maintenance', 'POST', array( __CLASS__, 'maintenance_add' ), array( __CLASS__, 'perm_write' ), $farm );
 
+		Feldbuch_Planning::routes( $r, $farm );
+
 		$r( '/farms/(?P<id>\d+)/pdf', 'GET', array( __CLASS__, 'pdf' ), array( __CLASS__, 'perm_read' ), $farm );
 	}
 
@@ -129,6 +131,15 @@ class Feldbuch_REST {
 		return array( 'ok' => true, 'message' => 'Falls zu dieser Adresse ein Konto besteht, wurde die Person hinzugefügt.' );
 	}
 
+	/** Zweistelliger Ländercode, groß; leer erlaubt wenn $allow_empty (dann gilt das Land des Betriebs). */
+	public static function country( $v, $allow_empty = false ) {
+		$c = strtoupper( preg_replace( '/[^A-Za-z]/', '', (string) $v ) );
+		if ( 2 !== strlen( $c ) ) {
+			return $allow_empty ? '' : 'AT';
+		}
+		return $c;
+	}
+
 	/* ---------- Flächen ---------- */
 
 	private static function field_out( $row, $with_geo = true ) {
@@ -138,6 +149,9 @@ class Feldbuch_REST {
 			'kind'     => $row->kind,
 			'crop'     => $row->crop,
 			'ref_nr'   => $row->ref_nr,
+			'country'  => $row->country,
+			'organic'  => $row->organic,
+			'organic_since' => $row->organic_since,
 			'area_ha'  => (float) $row->area_ha,
 			'notes'    => $row->notes,
 			'geometry' => $with_geo && $row->geojson ? json_decode( $row->geojson, true ) : null,
@@ -165,6 +179,15 @@ class Feldbuch_REST {
 			'ref_nr' => sanitize_text_field( (string) ( $p['ref_nr'] ?? '' ) ),
 			'notes'  => sanitize_textarea_field( (string) ( $p['notes'] ?? '' ) ),
 		);
+		if ( isset( $p['country'] ) ) {
+			$data['country'] = self::country( $p['country'], true );
+		}
+		if ( isset( $p['organic'] ) ) {
+			$data['organic'] = in_array( $p['organic'], array( 'konv', 'umstellung', 'bio' ), true ) ? $p['organic'] : 'konv';
+		}
+		if ( isset( $p['organic_since'] ) ) {
+			$data['organic_since'] = self::date_or_null( $p['organic_since'] );
+		}
 		if ( isset( $p['geometry'] ) && $p['geometry'] ) {
 			$geo = Feldbuch_Geo::normalize( $p['geometry'] );
 			if ( ! $geo ) {
@@ -416,16 +439,25 @@ class Feldbuch_REST {
 		foreach ( Feldbuch_Rules::regions() as $code => $r ) {
 			$regions[] = array( 'code' => $code, 'label' => $r['label'], 'status' => $r['status'], 'note' => $r['note'] );
 		}
-		return array( 'region' => $farm ? $farm->region : '', 'regions' => $regions );
+		return array( 'region' => $farm ? $farm->region : '', 'country' => $farm ? $farm->country : 'AT', 'regions' => $regions );
 	}
 
 	public static function settings_set( $req ) {
 		global $wpdb;
-		$region = (string) $req->get_param( 'region' );
-		if ( '' !== $region && ! Feldbuch_Rules::region( $region ) ) {
-			return new WP_Error( 'feldbuch_region', 'Unbekannte Region.', array( 'status' => 400 ) );
+		$upd = array();
+		if ( null !== $req->get_param( 'region' ) ) {
+			$region = (string) $req->get_param( 'region' );
+			if ( '' !== $region && ! Feldbuch_Rules::region( $region ) ) {
+				return new WP_Error( 'feldbuch_region', 'Unbekannte Region.', array( 'status' => 400 ) );
+			}
+			$upd['region'] = $region;
 		}
-		$wpdb->update( Feldbuch_DB::t( 'farm' ), array( 'region' => $region ), array( 'id' => (int) $req['id'] ) );
+		if ( null !== $req->get_param( 'country' ) ) {
+			$upd['country'] = self::country( $req->get_param( 'country' ) );
+		}
+		if ( $upd ) {
+			$wpdb->update( Feldbuch_DB::t( 'farm' ), $upd, array( 'id' => (int) $req['id'] ) );
+		}
 		return array( 'ok' => true );
 	}
 
@@ -498,7 +530,7 @@ class Feldbuch_REST {
 		);
 	}
 
-	private static function date_or_null( $v ) {
+	public static function date_or_null( $v ) {
 		return ( is_string( $v ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $v ) ) ? $v : null;
 	}
 
