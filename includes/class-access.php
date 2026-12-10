@@ -56,6 +56,11 @@ class Feldbuch_Access {
 			header( 'Referrer-Policy: no-referrer' );
 			return;
 		}
+		// Installierte App (?source=pwa): nur die leere App-Hülle ohne Daten; die App richtet sich selbst ein bzw. nutzt ihr Zugangs-Token.
+		if ( isset( $_GET['source'] ) && 'pwa' === $_GET['source'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			nocache_headers();
+			return;
+		}
 		if ( is_page() && in_array( (int) get_queried_object_id(), self::app_page_ids(), true ) && apply_filters( 'feldbuch_login_required', true ) ) {
 			wp_safe_redirect( wp_login_url( get_permalink() ) );
 			exit;

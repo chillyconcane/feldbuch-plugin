@@ -1,0 +1,65 @@
+/* agridoc Service Worker. Platzhalter werden von class-pwa.php ersetzt.
+ * Speichert NUR statische Dateien unter assets/ (veraltet-neu-laden).
+ * REST-Antworten und alle Daten werden nie zwischengespeichert. */
+'use strict';
+
+var VERSION = '__FELDBUCH_VERSION__';
+var ASSETS = '__FELDBUCH_ASSETS__';       // absolute URL von .../assets/
+var SCOPE_PATH = '__FELDBUCH_SCOPE__';    // Pfad der App-Seite
+var CACHE = 'feldbuch-static-' + VERSION;
+var OFFLINE = ASSETS + 'offline.html';
+
+self.addEventListener('install', function (e) {
+	e.waitUntil(
+		caches.open(CACHE).then(function (c) {
+			return c.addAll([OFFLINE, ASSETS + 'icon-192.png', ASSETS + 'agridoc-logo.svg']);
+		}).then(function () { return self.skipWaiting(); })
+	);
+});
+
+self.addEventListener('activate', function (e) {
+	e.waitUntil(
+		caches.keys().then(function (keys) {
+			return Promise.all(keys.filter(function (k) {
+				return k.indexOf('feldbuch-') === 0 && k !== CACHE;
+			}).map(function (k) { return caches.delete(k); }));
+		}).then(function () { return self.clients.claim(); })
+	);
+});
+
+function isStatic(url) {
+	return url.indexOf(ASSETS) === 0;
+}
+
+self.addEventListener('fetch', function (e) {
+	var req = e.request;
+	if (req.method !== 'GET') { return; }
+	var url = new URL(req.url);
+	if (url.origin !== self.location.origin) { return; }
+
+	// Navigation zur App-Seite: Netz zuerst, ohne Netz Hinweisseite
+	if (req.mode === 'navigate') {
+		if (url.pathname.indexOf(SCOPE_PATH) === 0) {
+			e.respondWith(fetch(req).catch(function () {
+				return caches.match(OFFLINE).then(function (r) {
+					return r || new Response('Keine Verbindung', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+				});
+			}));
+		}
+		return;
+	}
+
+	// Statische Dateien: veraltet-neu-laden
+	if (isStatic(req.url)) {
+		e.respondWith(caches.open(CACHE).then(function (c) {
+			return c.match(req).then(function (hit) {
+				var net = fetch(req).then(function (res) {
+					if (res && res.ok && res.type === 'basic') { c.put(req, res.clone()); }
+					return res;
+				}).catch(function () { return hit; });
+				return hit || net;
+			});
+		}));
+	}
+	// alles andere (REST, Daten, Kartenkacheln, admin-ajax ...): unberührt, direkt ans Netz
+});
