@@ -4,7 +4,7 @@
 	if (!C || !root) return;
 	L.Icon.Default.imagePath = C.leafletImgs;
 
-	var state = { farms: [], farm: null, fields: [], entries: [], devices: [], settings: { region: '', regions: [] }, tab: 'flaechen', sel: null, selDev: null };
+	var state = { farms: [], farm: null, fields: [], entries: [], devices: [], settings: { region: '', regions: [] }, tab: 'eintraege', sel: null, selDev: null };
 	var map, drawn, fieldLayer, tmpGeo = null;
 
 	var TYPES = { pflanzenschutz: 'Pflanzenschutz', pflanzenstaerkung: 'Pflanzenstärkung/Biologika', duengung: 'Düngung', bewaesserung: 'Bewässerung', bodenbearbeitung: 'Bodenbearbeitung', beikraut: 'Beikrautregulierung', aussaat: 'Aussaat', pflanzung: 'Pflanzung', schnitt: 'Schnitt/Laubarbeit', mahd: 'Mahd/Mulchen', beweidung: 'Beweidung', rodung: 'Rodung/Entnahme', bodenprobe: 'Bodenprobe/Analyse', kontrolle: 'Kontrolle/Monitoring', ernte: 'Ernte', sonstiges: 'Sonstiges' };
@@ -88,7 +88,7 @@
 		};
 		function svg(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICO[k] + '</svg>'; }
 		root.innerHTML = '<div class="fb-head"><div class="fb-logo"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M12 13c-4 0-6-2-6-6 4 0 6 2 6 6zM12 11c0-3 2-5 6-5 0 3-2 5-6 5z"/></svg></div><div><small>Feldbuch</small>' + farmSel + '</div></div><div class="fb-shell"><div class="fb-tabs">' +
-			['flaechen:Flächen', 'eintraege:Einträge', 'geraete:Geräte', 'export:Export (PDF)'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
+			['eintraege:Einträge', 'flaechen:Flächen', 'geraete:Geräte', 'export:Export (PDF)'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
 			'</div><div class="fb-main"><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div></div></div>';
 		root.querySelectorAll('.fb-tabs button').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
 		var fs = $('#fb-farm'); if (fs) fs.onchange = function () { state.farm = state.farms.filter(function (f) { return f.id == fs.value; })[0]; load(); };
