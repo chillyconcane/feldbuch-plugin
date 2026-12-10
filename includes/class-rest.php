@@ -283,6 +283,7 @@ class Feldbuch_REST {
 					'field_name'    => $e->field_name,
 					'type'          => $e->type,
 					'entry_date'    => $e->entry_date,
+					'created_at'    => $e->created_at,
 					'crop'          => $e->crop,
 					'product'       => $e->product,
 					'reg_nr'        => $e->reg_nr,

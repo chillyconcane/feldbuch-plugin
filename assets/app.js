@@ -80,9 +80,9 @@
 	function render() {
 		if (map) { map.remove(); map = null; }
 		var farmSel = state.farms.length > 1 ? '<select id="fb-farm">' + state.farms.map(function (f) { return '<option value="' + f.id + '"' + (f.id === state.farm.id ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join('') + '</select>' : '<strong>' + esc(state.farm.name) + '</strong>';
-		root.innerHTML = farmSel + '<div class="fb-tabs">' +
+		root.innerHTML = farmSel + '<div class="fb-shell"><div class="fb-tabs">' +
 			['flaechen:Flächen', 'eintraege:Einträge', 'geraete:Geräte', 'export:Export (PDF)'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + p[1] + '</button>'; }).join('') +
-			'</div><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div>';
+			'</div><div class="fb-main"><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div></div></div>';
 		root.querySelectorAll('.fb-tabs button').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
 		var fs = $('#fb-farm'); if (fs) fs.onchange = function () { state.farm = state.farms.filter(function (f) { return f.id == fs.value; })[0]; load(); };
 		({ flaechen: viewFields, eintraege: viewEntries, geraete: viewDevices, export: viewExport })[state.tab]();
@@ -219,9 +219,9 @@
 	/* ---------- Einträge ---------- */
 	function viewEntries() {
 		var w = canWrite();
-		var form = w ? '<div class="fb-col"><strong>Neuer Eintrag</strong>' +
+		var form = w ? '<details class="fb-acc" id="e-new"' + (state.entries.length ? '' : ' open') + '><summary>+ Neuer Eintrag</summary><div class="fb-accbody">' +
 			'<div class="fb-grid2"><div><label>Tätigkeit</label><select id="e-type">' + opt(TYPES) + '</select></div><div><label>Datum</label><input type="date" id="e-date" value="' + today() + '"></div></div>' +
-			'<label>Flächen</label><div class="fb-checks">' + (state.fields.map(function (f) { return '<label><input type="checkbox" class="e-f" value="' + f.id + '"> ' + esc(f.name) + ' (' + fmtNum(f.area_ha, 2) + ' ha)</label>'; }).join('') || '<small>Zuerst Flächen anlegen.</small>') + '</div>' +
+			'<label>Flächen</label><div class="fb-checks">' + (state.fields.map(function (f) { return '<label><input type="checkbox" class="e-f" value="' + f.id + '"' + (state.fields.length === 1 ? ' checked' : '') + '> ' + esc(f.name) + ' (' + fmtNum(f.area_ha, 2) + ' ha)</label>'; }).join('') || '<small>Zuerst Flächen anlegen.</small>') + '</div>' +
 			'<div id="e-ps"><label id="e-prodlbl">Mittel / Produkt</label><input id="e-product" list="e-prodlist"><datalist id="e-prodlist">' + knownProducts() + '</datalist>' +
 			'<div class="fb-grid2" id="e-psx"><div><label>Zulassungsnr.</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div></div>' +
 			'<div class="fb-grid2" id="e-amtbox"><div><label>Menge</label><input id="e-amt" inputmode="decimal"></div><div><label>Einheit</label><select id="e-unit"></select></div></div>' +
@@ -231,11 +231,11 @@
 			'<label>Betriebsstunden</label><input id="e-hours" inputmode="decimal"></details>' +
 			'<label>Kultur (leer = von Fläche)</label><input id="e-crop"><label id="e-reasonlbl">Grund</label><input id="e-reason">' +
 			'<div class="fb-grid2"><div><label>Anwender</label><input id="e-op"></div><div><label>Witterung</label><input id="e-wx"></div></div>' +
-			'<label>Bemerkung</label><textarea id="e-notes" rows="2"></textarea><button class="fb-btn" id="e-save">Eintrag speichern</button></div>' : '';
-		$('#fb-body').innerHTML = '<div class="fb-row">' + form + '<div class="fb-col" style="flex:2 1 460px"><div style="overflow:auto"><table class="fb-table"><thead><tr><th>Datum</th><th>Fläche</th><th>Tätigkeit</th><th>Mittel / Menge</th><th></th></tr></thead><tbody>' +
+			'<label>Bemerkung</label><textarea id="e-notes" rows="2"></textarea><button class="fb-btn" id="e-save">Eintrag speichern</button></div></details>' : '';
+		$('#fb-body').innerHTML = form + '<div style="overflow:auto"><table class="fb-table"><thead><tr><th>Datum</th><th>Fläche</th><th>Tätigkeit</th><th>Mittel / Menge</th><th></th></tr></thead><tbody>' +
 			(state.entries.map(function (e) {
-				return '<tr><td>' + fmtDate(e.entry_date) + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + '</td><td>' + esc(e.product) + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + (state.farm.role === 'owner' ? '<button class="fb-btn del" data-id="' + e.id + '">×</button>' : '') + '</td></tr>';
-			}).join('') || '<tr><td colspan="5">Noch keine Einträge.</td></tr>') + '</tbody></table></div></div></div>';
+				return '<tr><td>' + fmtDate(e.entry_date) + (e.created_at ? '<br><small>' + esc(String(e.created_at).slice(11, 16)) + ' Uhr</small>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + '</td><td>' + esc(e.product) + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + (state.farm.role === 'owner' ? '<button class="fb-btn del" data-id="' + e.id + '">×</button>' : '') + '</td></tr>';
+			}).join('') || '<tr><td colspan="5">Noch keine Einträge.</td></tr>') + '</tbody></table></div>';
 		if (!w) return;
 		var typ = $('#e-type');
 		typ.onchange = function () {
