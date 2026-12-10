@@ -1,0 +1,40 @@
+name: Release veröffentlichen
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version ohne v, z. B. 0.3.2 (muss mit feldbuch.php übereinstimmen)'
+        required: true
+        type: string
+      confirm:
+        description: 'Zur Bestätigung "freigeben" eintragen'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Eingaben und Version prüfen
+        env:
+          VERSION: ${{ inputs.version }}
+          CONFIRM: ${{ inputs.confirm }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$CONFIRM" = "freigeben" ] || { echo "Bestätigung fehlt"; exit 1; }
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Ungültige Version"; exit 1; }
+          HDR=$(grep -m1 -E '^ \* Version:' feldbuch.php | sed -E 's/.*Version:[[:space:]]*//')
+          CONST=$(grep -m1 "FELDBUCH_VERSION'" feldbuch.php | sed -E "s/.*'FELDBUCH_VERSION', '([^']+)'.*/\1/")
+          [ "$HDR" = "$VERSION" ] && [ "$CONST" = "$VERSION" ] || { echo "feldbuch.php hat $HDR / $CONST, erwartet $VERSION"; exit 1; }
+          if gh release view "v$VERSION" >/dev/null 2>&1; then echo "Release v$VERSION existiert bereits"; exit 1; fi
+      - name: Tag und Release erzeugen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Feldbuch $VERSION" --generate-notes
