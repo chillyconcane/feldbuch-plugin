@@ -46,6 +46,7 @@ class Feldbuch_REST {
 		$r( '/farms/(?P<id>\d+)/devices/(?P<did>\d+)/maintenance', 'POST', array( __CLASS__, 'maintenance_add' ), array( __CLASS__, 'perm_write' ), $farm );
 
 		Feldbuch_Planning::routes( $r, $farm );
+		Feldbuch_Assistant::routes( $r, $farm );
 
 		$r( '/farms/(?P<id>\d+)/pdf', 'GET', array( __CLASS__, 'pdf' ), array( __CLASS__, 'perm_read' ), $farm );
 	}

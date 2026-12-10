@@ -105,18 +105,19 @@
 	/* ---------- Flächen ---------- */
 	function viewFields() {
 		var w = canWrite();
-		$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
-			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="ortho">Orthofoto AT</button></div></div>' +
-			'<div id="fb-map" class="fb-map"></div><div class="fb-row fb-below"><div class="fb-col">' +
+		$('#fb-body').innerHTML = '<div class="fb-col fb-above">' +
 			'<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + (f.country ? ' · ' + esc(f.country) : '') + '</small></span><span>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? '<br>' + chip(ORGANIC[f.organic], f.organic === 'bio' ? 'good' : 'warn') : '') + '</span></li>'; }).join('') + '</ul>' +
-			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichnen Sie oben in der Karte ein Polygon (Symbol links in der Karte) oder importieren Sie Ihre Flächen.' : '') + '</p>') +
-			(w ? '<hr><div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen, dann Daten ergänzen.</small></p>' +
+			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichnen Sie unten in der Karte ein Polygon (Symbol links in der Karte) oder importieren Sie Ihre Flächen.' : '') + '</p>') + '</div>' +
+			'</div>' +
+			'<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
+			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="ortho">Orthofoto AT</button></div></div>' +
+			'<div id="fb-map" class="fb-map"></div>' + (w ? '<div class="fb-row fb-below"><div class="fb-col">' +
+			'<div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen, dann Daten ergänzen.</small></p>' +
 				'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
 				'<label>Schlag-/Feldstücksnr. (optional)</label><input id="f-ref">' +
 				'<div class="fb-grid3"><div><label>Land</label><select id="f-country">' + countryOpts(true) + '</select></div><div><label>Bio-Status</label><select id="f-org">' + opt(ORGANIC) + '</select></div><div><label>Bio seit</label><input type="date" id="f-orgs"></div></div>' +
 				'<button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn sec" id="f-del" style="display:none">Löschen</button></div>' +
-				'<hr><label>Import (GeoJSON oder Shapefile als .zip)</label><input type="file" id="f-imp" accept=".geojson,.json,.zip">' : '') +
-			'</div></div>';
+				'</div><div class="fb-col"><label>Import (GeoJSON oder Shapefile als .zip)</label><input type="file" id="f-imp" accept=".geojson,.json,.zip"></div></div>' : '');
 		initMap(w);
 		$('#fb-flist').querySelectorAll('li').forEach(function (li) { li.onclick = function () { selectField(+li.dataset.id); }; });
 		if (w) {
@@ -173,6 +174,14 @@
 			lyr.on('click', function () { selectField(f.id); }); lyr._fid = f.id; fieldLayer.addLayer(lyr);
 		});
 		if (fieldLayer.getLayers().length) map.fitBounds(fieldLayer.getBounds().pad(0.1));
+		/* Auf den Standort zentrieren (Browser fragt nach). Ohne Freigabe bleiben Flächen bzw. Österreich-Ansicht. */
+		if (navigator.geolocation && !state.sel) {
+			var m0 = map;
+			navigator.geolocation.getCurrentPosition(function (pos) {
+				if (state.tab !== 'flaechen' || m0 !== map || state.sel) return;
+				try { m0.setView([pos.coords.latitude, pos.coords.longitude], 15); } catch (e) {}
+			}, function () {}, { timeout: 8000, maximumAge: 600000 });
+		}
 		if (!w) return;
 		drawn = new L.FeatureGroup().addTo(map);
 		map.addControl(new L.Control.Draw({
@@ -238,13 +247,12 @@
 		var form = w ? '<details class="fb-acc" id="e-new"' + (state.entries.length ? '' : ' open') + '><summary>+ Neuer Eintrag</summary><div class="fb-accbody">' +
 			'<div class="fb-grid2"><div><label>Tätigkeit</label><select id="e-type">' + opt(TYPES) + '</select></div><div><label>Datum</label><input type="date" id="e-date" value="' + today() + '"></div></div>' +
 			'<label>Flächen</label><div class="fb-checks">' + (state.fields.map(function (f) { return '<label><input type="checkbox" class="e-f" value="' + f.id + '"' + (state.fields.length === 1 ? ' checked' : '') + '> ' + esc(f.name) + ' (' + fmtNum(f.area_ha, 2) + ' ha)</label>'; }).join('') || '<small>Zuerst Flächen anlegen.</small>') + '</div>' +
-			'<div id="e-ps"><label id="e-prodlbl">Mittel / Produkt</label><input id="e-product" list="e-prodlist"><datalist id="e-prodlist">' + knownProducts() + '</datalist>' +
+			'<div id="e-ps"><div id="e-assist" class="fb-assist"></div><label id="e-prodlbl">Mittel / Produkt</label><input id="e-product" list="e-prodlist"><datalist id="e-prodlist">' + knownProducts() + '</datalist>' +
 			'<div class="fb-grid2" id="e-psx"><div><label>Zulassungsnr.</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div></div>' +
-			'<div class="fb-grid2" id="e-amtbox"><div><label>Menge</label><input id="e-amt" inputmode="decimal"></div><div><label>Einheit</label><select id="e-unit"></select></div></div>' +
-			'<details id="e-devbox" style="margin-top:8px"><summary style="cursor:pointer">Gerät und Betriebsstunden (optional)</summary>' +
-			'<label>Gerät</label><select id="e-dev"><option value="">kein Gerät</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + '<option value="__new">Neues Gerät anlegen …</option></select>' +
+			'<div class="fb-grid2 fb-mid"><div id="e-amtbox"><label>Menge</label><input id="e-amt" inputmode="decimal"><label>Einheit</label><select id="e-unit"></select></div>' +
+			'<div id="e-devbox"><label>Gerät (optional)</label><select id="e-dev"><option value="">kein Gerät</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + '<option value="__new">Neues Gerät anlegen …</option></select>' +
 			'<div id="e-newdev" style="display:none"><label>Name des neuen Geräts</label><input id="e-devname"><label>Art</label><select id="e-devkind">' + opt(DKINDS) + '</select></div>' +
-			'<label>Betriebsstunden</label><input id="e-hours" inputmode="decimal"></details>' +
+			'<label>Betriebsstunden</label><input id="e-hours" inputmode="decimal"></div></div>' +
 			'<label>Kultur (leer = von Fläche)</label><input id="e-crop"><label id="e-reasonlbl">Grund</label><input id="e-reason">' +
 			'<div class="fb-grid2"><div><label>Anwender</label><input id="e-op"></div><div><label>Witterung</label><input id="e-wx"></div></div>' +
 			'<label>Bemerkung</label><textarea id="e-notes" rows="2"></textarea><button class="fb-btn" id="e-save">Eintrag speichern</button></div></details>' : '';
@@ -264,6 +272,7 @@
 			$('#e-reasonlbl').textContent = c.reason || 'Bemerkung';
 			var pl = $('#e-prodlist'); pl.innerHTML = (c.procs ? c.procs.map(function (p) { return '<option value="' + esc(p) + '">'; }).join('') : knownProducts());
 			$('#e-devkind').value = c.dev || 'sonstiges';
+			assistLinks();
 		};
 		$('#e-dev').onchange = function () { $('#e-newdev').style.display = this.value === '__new' ? '' : 'none'; };
 		typ.onchange();
@@ -279,6 +288,73 @@
 		sug();
 		$('#e-save').onclick = saveEntry;
 		root.querySelectorAll('.fb-btn.del').forEach(function (b) { b.onclick = function () { if (confirm('Eintrag löschen?')) api('/farms/' + state.farm.id + '/entries/' + b.dataset.id, { method: 'DELETE' }).then(load); }; });
+	}
+
+	/* ---------- Assistenten im Eintragsformular (erweiterbar: weitere Einträge in ASSISTANTS) ---------- */
+	var ASSISTANTS = [
+		{ id: 'psm', label: 'Assistent: zugelassenes Mittel finden', types: ['pflanzenschutz'], when: function () { return (state.settings.country || 'AT') === 'AT'; }, open: assistPsm }
+	];
+	function assistLinks() {
+		var box = $('#e-assist'); if (!box) return;
+		var t = $('#e-type').value;
+		var list = ASSISTANTS.filter(function (a) { return a.types.indexOf(t) >= 0 && a.when(); });
+		box.innerHTML = list.map(function (a) { return '<a href="#" class="fb-alink" data-a="' + a.id + '">' + esc(a.label) + '</a>'; }).join(' · ') + '<div id="e-assist-panel"></div>';
+		box.querySelectorAll('.fb-alink').forEach(function (l) {
+			l.onclick = function (ev) {
+				ev.preventDefault();
+				var p = $('#e-assist-panel');
+				if (p.innerHTML) { p.innerHTML = ''; return; }
+				ASSISTANTS.filter(function (a) { return a.id === l.dataset.a; })[0].open(p);
+			};
+		});
+	}
+	function assistPsm(p) {
+		var base = '/farms/' + state.farm.id + '/psm/';
+		var fids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; });
+		var isBio = function (f) { return f.organic && f.organic !== 'konv'; };
+		var sel = state.fields.filter(function (f) { return fids.indexOf(f.id) >= 0; });
+		var why = sel.some(isBio) ? 'Fläche ist Bio/Umstellung' : (!sel.length && state.fields.some(isBio) ? 'Betrieb hat Bio-Flächen' : '');
+		var bioFld = !!why;
+		p.innerHTML = '<div class="fb-apanel"><p class="fb-ahint">Fragt das Pflanzenschutzmittel-Register des BAES ab. Namen bitte aus der Vorschlagsliste wählen.</p>' +
+			'<div class="fb-grid2"><div><label>Kultur</label><input id="as-crop" list="as-crops" autocomplete="off" placeholder="z. B. Wein, Kartoffel"><datalist id="as-crops"></datalist></div>' +
+			'<div><label>Schädling / Krankheit / Unkraut (optional)</label><input id="as-pest" list="as-pests" autocomplete="off" placeholder="z. B. Mehltau"><datalist id="as-pests"></datalist></div></div>' +
+			'<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="as-bio" style="width:auto"' + (bioFld ? ' checked' : '') + '> nur Bio-Produkte laut BAES' + (bioFld ? ' <small>(voreingestellt: ' + esc(why) + '; Haken entfernen zum Abschalten)</small>' : '') + '</label>' +
+			'<button type="button" class="fb-btn sec" id="as-go">Mittel suchen</button><div id="as-res"></div></div>';
+		function sugg(inp, list, type) {
+			var t; inp.oninput = function () {
+				clearTimeout(t); var q = inp.value.trim(); if (q.length < 2) return;
+				t = setTimeout(function () { api(base + 'suggest?type=' + type + '&q=' + encodeURIComponent(q)).then(function (r) { list.innerHTML = r.items.map(function (i) { return '<option value="' + esc(i) + '">'; }).join(''); }).catch(function () {}); }, 300);
+			};
+		}
+		sugg($('#as-crop'), $('#as-crops'), 'crop'); sugg($('#as-pest'), $('#as-pests'), 'pest');
+		var cur = $('#e-crop').value; if (cur) { $('#as-crop').value = cur; $('#as-crop').oninput(); }
+		$('#as-go').onclick = function () {
+			var crop = $('#as-crop').value.trim(), pest = $('#as-pest').value.trim(), res = $('#as-res');
+			if (!crop) { res.innerHTML = '<p class="fb-aerr">Bitte eine Kultur wählen.</p>'; return; }
+			res.innerHTML = '<p>Abfrage läuft …</p>';
+			api(base + 'search', { method: 'POST', body: { crop: crop, pest: pest, bio: $('#as-bio').checked } }).then(function (r) {
+				var stand = String(r.at || '').replace(/^(\d+)-(\d+)-(\d+) (\d+:\d+).*$/, '$3.$2.$1 $4 Uhr');
+				var h = '<p><strong>Laut BAES sind für ' + esc(crop) + (pest ? ' und ' + esc(pest) : '') + ' freigegeben (Stand ' + esc(stand) + '):</strong></p>';
+				if (!r.items.length) h += '<p>Keine freigegebenen Mittel gefunden. Prüfen Sie die Schreibweise oder lassen Sie den Schädling weg.</p>';
+				else h += '<ul class="fb-alist">' + r.items.map(function (m, i) {
+					return '<li><div><strong>' + esc(m.name) + '</strong> <small>Zul.-Nr. ' + esc(m.reg_nr) + (m.actives.length ? ' · ' + esc(m.actives.join(', ')) : '') + (m.expiry ? ' · bis ' + esc(m.expiry) : '') + '</small>' + (m.bio ? ' ' + chip('Bio-Produkt laut BAES', 'good') : '') + '</div><button type="button" class="fb-btn sec" data-i="' + i + '">Übernehmen</button></li>';
+				}).join('') + '</ul>' + (r.total > r.items.length ? '<p><small>' + r.total + ' Treffer, die ersten ' + r.items.length + ' werden angezeigt. Bitte Suche einschränken.</small></p>' : '');
+				h += '<p class="fb-ahint">Quelle: <a href="' + esc(r.register) + '" target="_blank" rel="noopener">' + esc(r.source) + '</a>. Maßgeblich sind Etikett und Register, bitte dort die Anwendung prüfen.</p>';
+				res.innerHTML = h;
+				res.querySelectorAll('button[data-i]').forEach(function (b) {
+					b.onclick = function () {
+						var m = r.items[+b.dataset.i]; b.disabled = true; b.textContent = '…';
+						api(base + 'detail?reg=' + encodeURIComponent(m.reg_nr) + '&crop=' + encodeURIComponent(crop) + '&pest=' + encodeURIComponent(pest)).then(function (d) {
+							$('#e-product').value = m.name; $('#e-reg').value = m.reg_nr;
+							if (d.wait_days !== null && d.wait_days !== undefined) $('#e-wait').value = d.wait_days;
+							if (pest && !$('#e-reason').value) $('#e-reason').value = pest;
+							if (!$('#e-crop').value) $('#e-crop').value = crop;
+							res.innerHTML = '<p><strong>' + esc(m.name) + '</strong> übernommen (Zul.-Nr. ' + esc(m.reg_nr) + (d.wait_days != null ? ', Wartefrist ' + d.wait_days + ' Tage' : ', keine Wartefrist im Register gefunden – bitte Etikett prüfen') + ').' + (d.rate ? '<br><small>Aufwandmenge laut Register: ' + esc(d.rate) + '</small>' : '') + (d.conditions && d.conditions.length ? '<br><small>Auflage: ' + esc(d.conditions.join(' · ')) + '</small>' : '') + '</p>';
+						}).catch(function (e) { b.disabled = false; b.textContent = 'Übernehmen'; msg(e.message, true); });
+					};
+				});
+			}).catch(function (e) { res.innerHTML = '<p class="fb-aerr">' + esc(e.message) + '</p>'; });
+		};
 	}
 	function knownProducts() {
 		var seen = {}; state.entries.forEach(function (e) { if (e.product) seen[e.product] = 1; });

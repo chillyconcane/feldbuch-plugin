@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Feldbuch – Betriebsdokumentation für die Landwirtschaft
  * Description: Flächen (Schläge, Rieden, Parzellen) per Satellitenkarte anlegen und Arbeiten (Pflanzenschutz, Düngung, ...) dokumentieren. PDF-Export für Kontrollen.
- * Version:     0.5.3
+ * Version:     0.6.0
  * Requires PHP: 7.4
  * Text Domain: feldbuch
  * License:     GPL-2.0-or-later
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FELDBUCH_VERSION', '0.5.3' );
+define( 'FELDBUCH_VERSION', '0.6.0' );
 define( 'FELDBUCH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FELDBUCH_URL', plugin_dir_url( __FILE__ ) );
 
@@ -22,6 +22,7 @@ require_once FELDBUCH_DIR . 'includes/class-geo.php';
 require_once FELDBUCH_DIR . 'includes/class-rules.php';
 require_once FELDBUCH_DIR . 'includes/class-rest.php';
 require_once FELDBUCH_DIR . 'includes/class-planning.php';
+require_once FELDBUCH_DIR . 'includes/class-assistant.php';
 require_once FELDBUCH_DIR . 'includes/class-pdf.php';
 require_once FELDBUCH_DIR . 'includes/class-app.php';
 require_once FELDBUCH_DIR . 'includes/class-admin.php';
