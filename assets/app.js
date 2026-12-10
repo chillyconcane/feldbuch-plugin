@@ -119,16 +119,31 @@
 	function fmtDate(s) { var p = s.split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
 	function fmtNum(n, d) { return n == null || n === '' ? '' : Number(n).toLocaleString('de-AT', { maximumFractionDigits: d == null ? 3 : d }); }
 
+	/* Zugangs-Token dieses Geräts (installierte App, Handy/Tablet/PC verbinden). */
+	function getTok() { try { return localStorage.getItem('fb_token') || ''; } catch (e) { return ''; } }
+	function setTok(t) { try { if (t) localStorage.setItem('fb_token', t); else localStorage.removeItem('fb_token'); } catch (e) {} }
 	function api(path, opts) {
 		opts = opts || {};
-		var o = { method: opts.method || 'GET', headers: { 'X-WP-Nonce': C.nonce }, credentials: 'same-origin' };
+		var tok = getTok();
+		var o = { method: opts.method || 'GET', headers: { 'X-WP-Nonce': C.nonce || '' }, credentials: 'same-origin' };
+		if (tok) o.headers['X-Feldbuch-Token'] = tok;
 		if (opts.body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(opts.body); }
 		return fetch(C.rest + path, o).then(function (r) {
 			return r.json().then(function (j) {
+				if (r.status === 401 && tok && !opts.noRetry) { /* Token widerrufen oder abgelaufen */
+					setTok('');
+					if (C.loggedIn) return api(path, opts);
+					needSetup();
+					throw new Error('Dieses Gerät ist nicht mehr verbunden.');
+				}
 				if (!r.ok) throw new Error(j && j.message ? j.message : 'Fehler ' + r.status);
 				return j;
 			});
 		});
+	}
+	function needSetup() {
+		if (!window.FeldbuchSetup) return;
+		window.FeldbuchSetup.run(root, C, function () { root.innerHTML = '<p>agridoc wird geladen …</p>'; start(); });
 	}
 	function msg(text, err) {
 		var m = $('#fb-msg'); if (!m) return;
@@ -143,7 +158,10 @@
 			if (f.length) { state.farm = pick || f[0]; load(); } else renderNoFarm();
 		}).catch(function (e) { root.innerHTML = '<p>' + esc(e.message) + '</p>'; });
 	}
-	if (C.join) renderJoin(); else start();
+	if (window.FeldbuchPrefs) window.FeldbuchPrefs.init(C);
+	if (C.join) renderJoin();
+	else if (C.pwa && !getTok()) needSetup();
+	else start();
 
 	/* ---------- Beitritt per Einladung (QR/Link) ---------- */
 	function joinCard(inner) { root.innerHTML = '<div class="fb-join">' + (C.icon ? '<img class="fb-join-logo" src="' + esc(C.icon) + '" alt="agridoc">' : '') + inner + '</div>'; }
@@ -858,18 +876,23 @@
 	function viewFarm() {
 		var own = state.farm.role === 'owner';
 		var list = state.idents.map(function (i) { return '<li style="cursor:default"><span>' + esc(COUNTRIES[i.country] || i.country) + ' · ' + esc(IDKINDS[i.kind] || i.kind) + '<br><strong style="font-weight:600">' + esc(i.number) + '</strong></span>' + (own ? '<button class="fb-btn del" data-id="' + i.id + '">×</button>' : '') + '</li>'; }).join('');
-		$('#fb-body').innerHTML = '<div class="fb-row"><div class="fb-col" style="max-width:640px"><strong>' + esc(state.farm.name) + '</strong>' +
+		$('#fb-body').innerHTML = '<div class="fb-betrieb"><section class="fb-sec"><strong>' + esc(state.farm.name) + '</strong>' +
 			'<p><small>Betriebsnummer laut Anlage: ' + esc(state.farm.betriebsnummer || '–') + '</small></p>' +
 			'<label>Land des Betriebs</label>' + (own ? '<select id="b-country">' + countryOpts(false) + '</select>' : '<input disabled value="' + esc(COUNTRIES[state.settings.country] || state.settings.country) + '">') +
 			'<hr><strong>Kennungen</strong><p><small>Betriebsnummer, UID oder Bio-Kontrollnummer je Land. Für Flächen im Ausland trage die dortige Nummer ein.</small></p>' +
 			'<ul class="fb-list">' + (list || '<li style="cursor:default">Noch keine Kennungen.</li>') + '</ul>' +
 			(own ? '<div class="fb-grid3"><div><label>Land</label><select id="i-country">' + countryOpts(false) + '</select></div><div><label>Art</label><select id="i-kind">' + opt(IDKINDS) + '</select></div><div><label>Nummer</label><input id="i-num"></div></div><button class="fb-btn" id="i-add">Kennung hinzufügen</button>' : '') +
-			(own ? '<hr><strong>Mitglieder</strong><p><small>Inhaber dürfen alles. Mitarbeiter erfassen und ändern, aber nichts löschen. „Nur lesen“ sieht alles, ändert nichts. Die Person braucht bereits ein Konto.</small></p><div id="b-members">…</div>' +
+			'</section>' + (own ? '<section class="fb-sec"><strong>Mitglieder</strong><p><small>Inhaber dürfen alles. Mitarbeiter erfassen und ändern, aber nichts löschen. „Nur lesen“ sieht alles, ändert nichts. Die Person braucht bereits ein Konto.</small></p><div id="b-members">…</div>' +
 				'<div class="fb-grid3"><div><label>E-Mail</label><input id="m-mail" type="email"></div><div><label>Rolle</label><select id="m-role"><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div></div><button class="fb-btn" id="m-add">Mitglied hinzufügen</button>' +
-				'<hr><strong>Einladung per QR-Code oder Link</strong><p><small>Die Person scannt den Code, meldet sich an (oder erstellt ein Konto) und ist danach Mitglied. Eine Einladung gilt höchstens 3 Tage.</small></p>' +
+				'</section><section class="fb-sec"><strong>Einladung per QR-Code oder Link</strong><p><small>Die Person scannt den Code, meldet sich an (oder erstellt ein Konto) und ist danach Mitglied. Eine Einladung gilt höchstens 3 Tage.</small></p>' +
 				'<div class="fb-grid3"><div><label>Rolle</label><select id="v-role"><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div><div><label>Gültig</label><select id="v-days"><option value="3">3 Tage</option><option value="1">1 Tag</option></select></div><div><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="v-once" style="width:auto"> nur einmal gültig</label></div></div>' +
-				'<button class="fb-btn" id="v-new">Einladung erstellen</button><div id="v-out"></div><div id="v-list"></div>' : '') +
-			'</div></div>';
+				'<button class="fb-btn" id="v-new">Einladung erstellen</button><div id="v-out"></div><div id="v-list"></div></section>' : '') +
+			'<section class="fb-sec fb-sec-wide fb-clients"><strong>Verbundene Handys, Tablets und PCs</strong><p><small>Ein verbundenes Gerät nutzt agridoc ohne Anmeldung und mit deinen Rechten. Jedes Gerät lässt sich jederzeit widerrufen.</small></p><div id="c-list">…</div>' +
+				'<div id="c-new-box"><label>Name des neuen Geräts</label><input id="c-name" value="' + esc(defaultClientName()) + '">' + (own ? '<div id="c-userbox"></div>' : '') +
+				'<div class="fb-join-btns"><button class="fb-btn" id="c-new" type="button">Neues Gerät einrichten</button><button class="fb-btn sec" id="c-self" type="button">Diese App auf diesem Gerät einrichten</button>' + (getTok() ? '<button class="fb-btn sec" id="c-disc" type="button">Dieses Gerät trennen</button>' : '') + '</div></div><div id="c-out"></div></section>' +
+			'<section class="fb-sec fb-prefs-box"><p><small>Gilt nur in der App und für dich auf allen deinen Geräten.</small></p><div id="p-box"></div></section></div>';
+		clientsInit(own);
+		if (window.FeldbuchPrefs) window.FeldbuchPrefs.renderPicker($('#p-box'), function (key) { return api('/me/prefs', { method: 'POST', body: { scheme: key } }); });
 		if (!own) return;
 		memberList(); inviteList();
 		$('#v-new').onclick = function () {
@@ -883,6 +906,57 @@
 		$('#b-country').onchange = function () { api('/farms/' + state.farm.id + '/settings', { method: 'POST', body: { country: this.value } }).then(load); };
 		$('#i-add').onclick = function () { api('/farms/' + state.farm.id + '/idents', { method: 'POST', body: { country: $('#i-country').value, kind: $('#i-kind').value, number: $('#i-num').value } }).then(load).catch(function (e) { msg(e.message, true); }); };
 		root.querySelectorAll('.fb-btn.del').forEach(function (b) { b.onclick = function () { if (confirm('Kennung entfernen?')) api('/farms/' + state.farm.id + '/idents/' + b.dataset.id, { method: 'DELETE' }).then(load); }; });
+	}
+
+	/* ---------- Verbundene Handys, Tablets und PCs ---------- */
+	function defaultClientName() {
+		var ua = navigator.userAgent || '';
+		var kind = /iPad|Tablet/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua)) ? 'Tablet' : (/iPhone|Android.*Mobile|Mobile/i.test(ua) ? 'Handy' : 'PC');
+		return 'Mein ' + kind;
+	}
+	function fmtDay(s) { return s ? fmtDate(String(s).slice(0, 10)) : '–'; }
+	function clientsInit(own) {
+		var q = own ? '?farm_id=' + state.farm.id : '';
+		function list() {
+			var box = $('#c-list'); if (!box) return;
+			api('/clients' + q).then(function (r) {
+				box.innerHTML = r.clients.length ? '<ul class="fb-list">' + r.clients.map(function (c) {
+					return '<li style="cursor:default"><span><strong>' + esc(c.name) + '</strong><br><small>' + esc(c.user_name || '') + (c.platform ? ' · ' + esc(c.platform) : '') + ' · zuletzt aktiv ' + esc(fmtDay(c.last_used || c.created_at)) + '</small></span><button class="fb-btn sec c-del" data-id="' + c.id + '" type="button">Widerrufen</button></li>';
+				}).join('') + '</ul>' : '<p><small>Noch keine Geräte verbunden.</small></p>';
+				box.querySelectorAll('.c-del').forEach(function (b) { b.onclick = function () { if (confirm('Dieses Gerät widerrufen? Es muss danach neu eingerichtet werden.')) api('/clients/' + b.dataset.id, { method: 'DELETE' }).then(list).catch(function (e) { msg(e.message, true); }); }; });
+			}).catch(function (e) { box.textContent = e.message; });
+		}
+		list();
+		if (own) api('/farms/' + state.farm.id + '/members').then(function (r) {
+			var box = $('#c-userbox'); if (!box) return;
+			box.innerHTML = '<label>Für wen?</label><select id="c-user">' + r.members.map(function (m) { return '<option value="' + m.user_id + '"' + (m.user_id === r.me ? ' selected' : '') + '>' + esc(m.name) + (m.user_id === r.me ? ' (ich)' : '') + '</option>'; }).join('') + '</select>';
+			box.dataset.me = r.me;
+		}).catch(function () {});
+		$('#c-new').onclick = function () {
+			var b = this, body = {}, u = $('#c-user'), ub = $('#c-userbox');
+			if (u && ub && +u.value !== +ub.dataset.me) body.target_user_id = +u.value;
+			b.disabled = true;
+			api('/clients/setup-key', { method: 'POST', body: body }).then(function (r) {
+				b.disabled = false;
+				$('#c-out').innerHTML = '<div class="fb-qr"><div class="fb-qr-img" aria-label="QR-Code zum Einrichten">' + qrSvg(r.qr_payload) + '</div>' +
+					'<p><small>Am neuen Gerät die Kamera auf den Code richten, oder Adresse und Schlüssel eingeben. Gültig bis ' + esc(fmtWhen(r.expires_at)) + ', nur einmal verwendbar.</small></p>' +
+					'<label>Adresse</label><input readonly value="' + esc(r.url) + '"><label>Schlüssel</label><div class="fb-key">' + esc(r.key) + '</div></div>';
+			}).catch(function (e) { b.disabled = false; msg(e.message, true); });
+		};
+		$('#c-self').onclick = function () {
+			var b = this; b.disabled = true;
+			api('/clients/self', { method: 'POST', body: { name: $('#c-name').value } }).then(function (r) {
+				b.disabled = false; setTok(r.token); list();
+				var out = $('#c-out');
+				if (window.FeldbuchSetup) window.FeldbuchSetup.postit(out, C, { farm: state.farm.name, role: MROLES[state.farm.role] || state.farm.role }, function () { out.innerHTML = ''; });
+				else msg('Dieses Gerät ist verbunden.');
+			}).catch(function (e) { b.disabled = false; msg(e.message, true); });
+		};
+		var d = $('#c-disc');
+		if (d) d.onclick = function () {
+			if (!confirm('Dieses Gerät trennen? Danach musst du es neu einrichten.')) return;
+			api('/clients/me').then(function (m) { return api('/clients/' + m.client.id, { method: 'DELETE' }); }).catch(function () {}).then(function () { setTok(''); location.reload(); });
+		};
 	}
 
 	/* QR-Code lokal im Browser erzeugen (kleine Bibliothek unter assets/vendor/qrcode, keine externen Dienste). */

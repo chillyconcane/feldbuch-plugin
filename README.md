@@ -52,6 +52,16 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Nutzer ohne Admin-Rechte sehen die WordPress-Werkzeugleiste nicht (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar', '__return_false' )`).
 
+## 0.15.0 – App installieren, Geräte verbinden, Farbschema
+
+- **PWA:** agridoc lässt sich als App installieren (Chrome/Edge, Android, iPhone: Teilen → Zum Home-Bildschirm). Manifest `?feldbuch_manifest=1`, Service Worker `?feldbuch_sw=1`. Es werden nur statische Dateien zwischengespeichert, nie Daten oder REST-Antworten. Ohne Netz erscheint eine Hinweisseite.
+- **Verbundene Handys, Tablets und PCs** (Tab Betrieb, Tabelle `client`, nicht zu verwechseln mit den Maschinen im Tab Geräte): Ein Gerät bekommt ein widerrufbares Zugangs-Token (nur Hash gespeichert, wirkt nur auf `feldbuch/v1`, 1 Jahr, verlängert sich bei Nutzung, keine IP-Adressen). Einrichtung per QR-Code oder Adresse + 12-stelligem Schlüssel (10 Minuten, einmalig), am PC auch direkt mit „Diese App auf diesem Gerät einrichten“. Inhaber richten Geräte für Mitglieder ein und sehen deren Zugänge. Widerruf wirkt sofort. Registrierung ist auf 10 Versuche pro Stunde je IP begrenzt.
+- **Einrichtungsdialog** mit Kamera-Scan (BarcodeDetector, sonst jsQR, Apache-2.0, nur im Gerät) und Post-it „Du bist jetzt bereit!“ mit Installieren-Knopf.
+- **Farbschema pro Benutzer:** Standard, Kornfeld, Nacht, Wald & Rot, Weinrot. Gespeichert am Benutzer und im Gerät, wirkt sofort, nur in der App.
+- **Layouts:** Handy, Tablet quer und PC ohne seitliches Scrollen, Touch-Ziele ab 44 px.
+- **Erweiterungspunkte (Filter):** `feldbuch_device_setup_allowed` (Standard: Inhaber eines Betriebs oder WP-Administrator; Argumente: erlaubt, Benutzer-ID, Ziel-Benutzer-ID, Betriebs-ID) und `feldbuch_max_clients_per_user` (Standard 20).
+- Noch nicht enthalten: Offline-Einträge und „Hier bin ich“ (0.16.0).
+
 ## 0.14.0 – Einladung per QR-Code, Grundstück wählen
 
 - **Einladung:** Inhaber erstellen im Tab Betrieb eine Einladung (Rolle Mitarbeiter oder „Nur lesen“, 1 oder 3 Tage gültig, höchstens 3 Tage, optional nur einmal gültig) und zeigen den QR-Code oder teilen den Link. Die Person scannt, meldet sich an oder erstellt direkt auf der Beitrittsseite ein Konto (nur mit gültiger Einladung, Rolle Abonnent ohne Backend-Zugriff) und tritt bei oder lehnt ab. Offene Einladungen lassen sich widerrufen. Der Link steht nur beim Erstellen im Klartext zur Verfügung, in der Datenbank liegt nur der Hash. Beitritt und Konto-Erstellung sind auf 10 Versuche pro Stunde begrenzt. Der QR-Code wird lokal im Browser erzeugt (qrcode-generator, MIT).

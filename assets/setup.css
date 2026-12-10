@@ -1,0 +1,66 @@
+/* agridoc – Einrichtung und Post-it (Präfix fb-setup-) */
+.fb-setup,.fb-setup *{box-sizing:border-box}
+.fb-setup{min-width:360px;max-width:100%;margin:0 auto;padding:16px 14px 28px;color:var(--ink,#1f2a22);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;line-height:1.45;overflow-x:hidden}
+.fb-setup-card{max-width:560px;margin:0 auto;background:var(--card,#fff);border:1px solid var(--line,#e6e0d2);border-radius:var(--r,14px);padding:20px 18px;box-shadow:0 6px 18px rgba(31,42,34,.08)}
+.fb-setup-head{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin:0 0 10px}
+.fb-setup-head .fb-setup-logo{width:auto;height:34px;max-width:70%}
+.fb-setup-title{margin:0;font-size:1.45rem;line-height:1.2;color:var(--g1,#2f5d3a)}
+.fb-setup-lead{margin:0 0 16px;color:var(--mut,#6b7a6e);font-size:.95rem}
+.fb-setup-logo{display:block;max-width:100%}
+.fb-setup-or{display:flex;align-items:center;gap:10px;margin:18px 0 14px;color:var(--mut,#6b7a6e);font-size:.9rem}
+.fb-setup-or::before,.fb-setup-or::after{content:"";flex:1;height:1px;background:var(--line,#e6e0d2)}
+.fb-setup-field{margin:0 0 12px}
+.fb-setup-label{display:block;margin:0 0 4px;font-weight:600;font-size:.9rem}
+.fb-setup-input{display:block;width:100%;min-height:48px;padding:10px 12px;font:inherit;font-size:16px;color:var(--ink,#1f2a22);background:var(--inp,#fcfbf7);border:1px solid var(--line,#cfc8b6);border-radius:10px}
+.fb-setup-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:44px;padding:10px 20px;font:inherit;font-weight:700;font-size:1rem;border:2px solid transparent;border-radius:12px;cursor:pointer;text-align:center}
+.fb-setup-btn:disabled{opacity:.6;cursor:default}
+.fb-setup-btn-primary,.fb-setup-btn-install{background:var(--g1,#2f5d3a);color:#fff}
+.fb-setup-btn-primary:hover:not(:disabled),.fb-setup-btn-install:hover:not(:disabled){filter:brightness(1.1)}
+.fb-setup-btn-ghost{background:transparent;color:var(--g1,#2f5d3a);border-color:var(--g1,#2f5d3a)}
+.fb-setup form .fb-setup-btn,.fb-setup-scanbox>.fb-setup-btn{width:100%}
+.fb-setup-btn:focus-visible,.fb-setup-input:focus-visible{outline:3px solid var(--acc,#d9a441);outline-offset:2px}
+.fb-setup-input:focus{border-color:var(--g1,#2f5d3a)}
+.fb-setup-error{min-height:0;margin:0 0 10px;color:#9b1c1c;font-weight:600;font-size:.92rem}
+.fb-setup-error:empty{display:none}
+.fb-setup-consent{background:var(--g3,#e8efe1);border-radius:12px;padding:14px;margin-top:12px}
+.fb-setup-consent p{margin:0 0 12px}
+.fb-setup-row{display:flex;gap:10px;flex-wrap:wrap}
+.fb-setup-row .fb-setup-btn{flex:1 1 140px}
+.fb-setup-scanarea{margin-top:12px}
+.fb-setup-video{position:relative;width:100%;aspect-ratio:1/1;max-height:60vh;background:#000;border-radius:12px;overflow:hidden}
+.fb-setup-video video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fb-setup-frame{position:absolute;inset:18%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.fb-setup-hint{margin:8px 0;color:var(--mut,#6b7a6e);font-size:.9rem}
+.fb-setup-scanarea .fb-setup-btn-ghost{width:100%}
+
+/* Post-it */
+.fb-setup-final{display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:24px}
+.fb-setup-postit{position:relative;width:100%;max-width:420px;background:#e8dcb5;background:linear-gradient(170deg,#ece1bd,#e5d8ae);color:#3b3420;padding:26px 24px 30px;text-align:center;transform:rotate(-1.8deg);box-shadow:0 14px 26px rgba(60,48,20,.28),0 2px 4px rgba(60,48,20,.2);border-radius:2px 2px 6px 2px}
+.fb-setup-postit .fb-setup-logo{width:100%;max-width:300px;height:auto;margin:0 auto 18px}
+.fb-setup-ready{margin:0 0 8px;font-size:1.6rem;line-height:1.2;color:#2a2615}
+.fb-setup-readytext{margin:0;font-size:1.05rem}
+.fb-setup-side{width:100%;max-width:420px;text-align:center}
+.fb-setup-slot{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.fb-setup-btn-install{font-size:1.1rem;min-height:54px}
+.fb-setup-final .fb-setup-slot .fb-setup-btn{width:100%}
+.fb-setup-go{margin:0;font-weight:600}
+.fb-setup-connected{margin:14px 0 0;color:var(--mut,#6b7a6e);font-size:.92rem}
+.fb-setup-iosnote{display:flex;flex-direction:column;gap:6px;background:var(--card,#fff);border:2px dashed var(--g1,#2f5d3a);border-radius:12px;padding:14px;text-align:left}
+.fb-setup-iosnote strong{color:var(--g1,#2f5d3a);font-size:1.05rem}
+
+@media (min-width:576px){
+	.fb-setup-card{padding:26px 28px}
+	.fb-setup-head{flex-direction:row;align-items:center;gap:16px}
+}
+/* Tablet quer: Post-it links, Knopf/Formular rechts */
+@media (min-width:992px){
+	.fb-setup-final{flex-direction:row;justify-content:center;align-items:center;gap:56px;min-height:60vh;max-width:1000px}
+	.fb-setup-final .fb-setup-postit{flex:0 1 460px}
+	.fb-setup-final .fb-setup-side{flex:0 1 380px}
+	.fb-setup:not(.fb-setup-final) .fb-setup-card{max-width:900px;display:grid;grid-template-columns:1fr 1fr;column-gap:40px;align-items:start}
+	.fb-setup:not(.fb-setup-final) .fb-setup-head,.fb-setup:not(.fb-setup-final) .fb-setup-lead{grid-column:1}
+	.fb-setup:not(.fb-setup-final) .fb-setup-scanbox{grid-column:1;grid-row:3}
+	.fb-setup:not(.fb-setup-final) .fb-setup-or{display:none}
+	.fb-setup:not(.fb-setup-final) .fb-setup-form{grid-column:2;grid-row:1 / span 4}
+}
+@media (prefers-reduced-motion:reduce){.fb-setup-btn{transition:none}}

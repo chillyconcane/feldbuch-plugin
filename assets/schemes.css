@@ -1,0 +1,89 @@
+/* agridoc – Farbschemata pro Benutzer (0.15.0)
+ * Setzt nur die Variablen aus app.css; "standard" setzt nichts (Schema der Website).
+ * Werte aus feldbuch-default/styles/*.json (forest->g1/g2, mist->g3, sand->sand, sand-deep->sand2,
+ * ink, muted->mut, line, accent->acc/amb); wo der Kontrast unter 4.5:1 lag, leicht abgedunkelt.
+ * Kontrastwerte: siehe Bericht / Skript contrastD.js. Gilt nur innerhalb .fb-app. */
+
+/* Kornfeld: Goldocker, Akzent Waldgrün */
+.fb-app[data-fb-scheme="kornfeld"]{--acc:#2f5d3a;--amb:#2f5d3a;--g1:#7a5d0f;--g2:#8a6a12;--g3:#f6edc9;--leaf:#7a5d0f;--mist:#f6edc9;
+	--sand:#fbf6e6;--sand2:#f3ead0;--card:#ffffff;--ink:#2b2410;--mut:#6a5f3a;--muted:#6a5f3a;--line:#eadfb8;--inp:#fffdf5}
+
+/* Wald & Rot: Waldgrün, roter Akzent */
+.fb-app[data-fb-scheme="wald-rot"]{--acc:#b3342f;--amb:#b3342f;--g1:#2f5d3a;--g2:#3f6b3a;--g3:#e8efe1;--leaf:#2f5d3a;--mist:#e8efe1;
+	--sand:#f6f1e7;--sand2:#efe8d8;--card:#ffffff;--ink:#1f2a22;--mut:#5c6b5f;--muted:#5c6b5f;--line:#e6e0d2;--inp:#fcfbf7}
+
+/* Weinrot: Burgund, Gold-Akzent */
+.fb-app[data-fb-scheme="weinrot"]{--acc:#a8801f;--amb:#a8801f;--g1:#7b2231;--g2:#8f2f3f;--g3:#f4e3e6;--leaf:#7b2231;--mist:#f4e3e6;
+	--sand:#f8f1ee;--sand2:#f0e4df;--card:#ffffff;--ink:#2a1d20;--mut:#6c595d;--muted:#6c595d;--line:#e8d9d9;--inp:#fdf9f7}
+
+.fb-app[data-fb-scheme="kornfeld"] .fb-msg,.fb-app[data-fb-scheme="wald-rot"] .fb-msg,.fb-app[data-fb-scheme="weinrot"] .fb-msg{border-color:var(--line)}
+
+/* Nacht: dunkel. g1/g2 sind hier HELLE Grüntöne (Knöpfe tragen dunkle Schrift, Titel sind auf dunkel lesbar). */
+.fb-app[data-fb-scheme="nacht"]{--acc:#e0a458;--amb:#e0a458;--g1:#7fbd6c;--g2:#68a85a;--g3:#223027;--leaf:#8fcb7c;--mist:#223027;
+	--sand:#131a15;--sand2:#0f1511;--card:#1b241d;--ink:#e9efe6;--mut:#a5b4a8;--muted:#a5b4a8;--line:#34423a;--inp:#101712;
+	--ok:#a6dc98;--okbg:#26402b;--errc:#ffb4a8;--errbg:#4a2420;--warnc:#f2d27c;--warnbg:#44391a;--down:#ff9d90;--onbtn:#0d130f;
+	color-scheme:dark}
+.fb-app[data-fb-scheme="nacht"]{border-color:var(--line)}
+/* Schrift auf farbigen Knöpfen/Tabs: dunkel statt weiß */
+.fb-app[data-fb-scheme="nacht"] .fb-tabs button.on,
+.fb-app[data-fb-scheme="nacht"] .fb-base button.on,
+.fb-app[data-fb-scheme="nacht"] .fb-btn,
+.fb-app[data-fb-scheme="nacht"] .fb-plan th.fb-cur,
+.fb-app[data-fb-scheme="nacht"] #fb-parcel.on,
+.fb-app[data-fb-scheme="nacht"] .fb-setup-btn-primary,
+.fb-app[data-fb-scheme="nacht"] .fb-setup-btn-install{color:var(--onbtn)}
+.fb-app[data-fb-scheme="nacht"] .fb-btn.sec{background:var(--g3);color:var(--ink)}
+.fb-app[data-fb-scheme="nacht"] .fb-btn.del{background:var(--card);color:var(--down);border-color:#6b3a34}
+.fb-app[data-fb-scheme="nacht"] .fb-tabs button.on{box-shadow:0 4px 10px rgba(0,0,0,.45)}
+.fb-app[data-fb-scheme="nacht"] .fb-logo,
+.fb-app[data-fb-scheme="nacht"] .fb-join-logo{box-shadow:0 0 0 1px var(--line),0 4px 12px rgba(0,0,0,.5)}
+.fb-app[data-fb-scheme="nacht"] .fb-setup-logo{background:#f6f0e2;border-radius:10px;padding:4px}
+/* Karten, Tabellen, Listen */
+.fb-app[data-fb-scheme="nacht"] .fb-tabs,
+.fb-app[data-fb-scheme="nacht"] .fb-col,
+.fb-app[data-fb-scheme="nacht"] .fb-table,
+.fb-app[data-fb-scheme="nacht"] .fb-qres,
+.fb-app[data-fb-scheme="nacht"] .fb-setup-card{box-shadow:0 2px 12px rgba(0,0,0,.4)}
+.fb-app[data-fb-scheme="nacht"] .fb-msg{border-color:var(--line)}
+.fb-app[data-fb-scheme="nacht"] .fb-msg.err{background:var(--errbg);border-color:#7a3a33;color:var(--errc)}
+.fb-app[data-fb-scheme="nacht"] .fb-chip.bad{background:var(--errbg);color:var(--errc)}
+.fb-app[data-fb-scheme="nacht"] .fb-chip.warn{background:var(--warnbg);color:var(--warnc)}
+.fb-app[data-fb-scheme="nacht"] .fb-chip.good{background:var(--okbg);color:var(--ok)}
+.fb-app[data-fb-scheme="nacht"] .fb-up{color:var(--ok)}
+.fb-app[data-fb-scheme="nacht"] .fb-down,
+.fb-app[data-fb-scheme="nacht"] .fb-aerr,
+.fb-app[data-fb-scheme="nacht"] .fb-setup-error{color:var(--down)}
+.fb-app[data-fb-scheme="nacht"] .fb-table tr.fb-void td{color:#8c9a8f;background:#161e18}
+.fb-app[data-fb-scheme="nacht"] .fb-table tr.fb-void td small{color:#8c9a8f}
+.fb-app[data-fb-scheme="nacht"] .fb-modal{background:rgba(0,0,0,.7)}
+.fb-app[data-fb-scheme="nacht"] input::placeholder,
+.fb-app[data-fb-scheme="nacht"] textarea::placeholder{color:var(--mut);opacity:1}
+.fb-app[data-fb-scheme="nacht"] select option{background:var(--card);color:var(--ink)}
+.fb-app[data-fb-scheme="nacht"] input:focus,
+.fb-app[data-fb-scheme="nacht"] select:focus,
+.fb-app[data-fb-scheme="nacht"] textarea:focus{background:var(--card);box-shadow:0 0 0 3px rgba(224,164,88,.28)}
+/* Leaflet-Karte: Bedienelemente bleiben hell (eigene Farben), nur Rahmen anpassen */
+.fb-app[data-fb-scheme="nacht"] .fb-map{border-color:var(--line);box-shadow:0 6px 22px rgba(0,0,0,.5)}
+
+/* ===== Farbschema-Auswahl (FeldbuchPrefs.renderPicker), Klassen fb-prefs-* ===== */
+.fb-prefs{margin:0 0 8px}
+.fb-prefs-group{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:0;padding:0;border:0;min-width:0}
+.fb-prefs-legend{padding:0;margin:0 0 8px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink,#1f2a22)}
+.fb-prefs-opt{position:relative;display:block;text-transform:none;letter-spacing:0;font-size:1rem;font-weight:600;margin:0;cursor:pointer;min-height:44px}
+.fb-prefs-input{position:absolute;opacity:0;width:100%;height:100%;inset:0;margin:0;cursor:pointer;z-index:1}
+.fb-prefs-card{display:flex;flex-direction:column;gap:8px;min-height:44px;padding:12px;background:var(--card,#fff);color:var(--ink,#1f2a22);border:2px solid var(--line,#e6e0d2);border-radius:12px;transition:border-color .15s,box-shadow .15s}
+.fb-prefs-opt:hover .fb-prefs-card{border-color:var(--g1,#2f5d3a)}
+.fb-prefs-swatches{display:flex;height:28px;border-radius:8px;overflow:hidden;border:1px solid rgba(128,128,128,.4)}
+.fb-prefs-swatch{flex:1 1 0;display:block}
+.fb-prefs-name{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;font-size:1rem}
+.fb-prefs-check{width:22px;height:22px;flex:0 0 22px;border-radius:50%;border:2px solid var(--line,#e6e0d2);display:inline-grid;place-items:center;font-size:.8rem;line-height:1;color:transparent;background:transparent}
+.fb-prefs-opt.is-on .fb-prefs-card,.fb-prefs-input:checked+.fb-prefs-card{border-color:var(--g1,#2f5d3a);box-shadow:0 0 0 2px var(--g1,#2f5d3a)}
+.fb-prefs-opt.is-on .fb-prefs-check,.fb-prefs-input:checked+.fb-prefs-card .fb-prefs-check{background:var(--g1,#2f5d3a);border-color:var(--g1,#2f5d3a);color:#fff}
+.fb-app[data-fb-scheme="nacht"] .fb-prefs-opt.is-on .fb-prefs-check,.fb-app[data-fb-scheme="nacht"] .fb-prefs-input:checked+.fb-prefs-card .fb-prefs-check{color:var(--onbtn)}
+.fb-prefs-input:focus-visible+.fb-prefs-card{outline:3px solid var(--acc,#d9a441);outline-offset:2px}
+.fb-prefs-status{min-height:1.4em;margin:10px 0 0;font-size:.92rem;font-weight:600;color:var(--g1,#2f5d3a)}
+.fb-prefs-status.err{color:#a33}
+.fb-app[data-fb-scheme="nacht"] .fb-prefs-status.err{color:var(--down)}
+.fb-prefs.busy .fb-prefs-opt{cursor:progress}
+@media (prefers-reduced-motion:reduce){.fb-prefs-card{transition:none}}
+.fb-app .fb-prefs-opt,.fb-app .fb-prefs-opt *,.fb-app .fb-prefs-legend{text-transform:none;letter-spacing:0}

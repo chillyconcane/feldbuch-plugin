@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '11';
+	const DB_VERSION = '12';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -68,6 +68,20 @@ class Feldbuch_DB {
 			PRIMARY KEY  (id),
 			UNIQUE KEY token_hash (token_hash),
 			KEY farm_id (farm_id)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'client' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			user_id BIGINT UNSIGNED NOT NULL,
+			name VARCHAR(80) NOT NULL DEFAULT '',
+			token_hash CHAR(64) NOT NULL,
+			platform VARCHAR(20) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			last_used DATE NULL DEFAULT NULL,
+			revoked_at DATETIME NULL DEFAULT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY token_hash (token_hash),
+			KEY user_id (user_id)
 		) $c;" );
 
 		dbDelta( 'CREATE TABLE ' . self::t( 'field' ) . " (
