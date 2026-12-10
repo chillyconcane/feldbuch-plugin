@@ -80,8 +80,15 @@
 	function render() {
 		if (map) { map.remove(); map = null; }
 		var farmSel = state.farms.length > 1 ? '<select id="fb-farm">' + state.farms.map(function (f) { return '<option value="' + f.id + '"' + (f.id === state.farm.id ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join('') + '</select>' : '<strong>' + esc(state.farm.name) + '</strong>';
-		root.innerHTML = farmSel + '<div class="fb-shell"><div class="fb-tabs">' +
-			['flaechen:Flächen', 'eintraege:Einträge', 'geraete:Geräte', 'export:Export (PDF)'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + p[1] + '</button>'; }).join('') +
+		var ICO = {
+			flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+			eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+			geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>',
+			export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>'
+		};
+		function svg(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICO[k] + '</svg>'; }
+		root.innerHTML = '<div class="fb-head"><div class="fb-logo"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M12 13c-4 0-6-2-6-6 4 0 6 2 6 6zM12 11c0-3 2-5 6-5 0 3-2 5-6 5z"/></svg></div><div><small>Feldbuch</small>' + farmSel + '</div></div><div class="fb-shell"><div class="fb-tabs">' +
+			['flaechen:Flächen', 'eintraege:Einträge', 'geraete:Geräte', 'export:Export (PDF)'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
 			'</div><div class="fb-main"><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div></div></div>';
 		root.querySelectorAll('.fb-tabs button').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
 		var fs = $('#fb-farm'); if (fs) fs.onchange = function () { state.farm = state.farms.filter(function (f) { return f.id == fs.value; })[0]; load(); };

@@ -15,6 +15,7 @@ class Feldbuch_Updater {
 	public static function init() {
 		add_action( 'load-update-core.php', array( __CLASS__, 'maybe_flush' ) );
 		add_filter( 'pre_set_site_transient_update_plugins', array( __CLASS__, 'check' ) );
+		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto' ), 10, 2 );
 		add_filter( 'plugins_api', array( __CLASS__, 'info' ), 10, 3 );
 		add_filter( 'upgrader_source_selection', array( __CLASS__, 'fix_folder' ), 10, 4 );
 	}
@@ -24,6 +25,14 @@ class Feldbuch_Updater {
 		if ( isset( $_GET['force-check'] ) && current_user_can( 'update_plugins' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			delete_site_transient( self::TRANSIENT );
 		}
+	}
+
+	/** Feldbuch aktualisiert sich selbst (Standard). Abschaltbar mit add_filter( 'feldbuch_auto_update', '__return_false' ). */
+	public static function auto( $update, $item ) {
+		if ( isset( $item->plugin ) && self::basename() === $item->plugin ) {
+			return (bool) apply_filters( 'feldbuch_auto_update', true );
+		}
+		return $update;
 	}
 
 	private static function basename() {
