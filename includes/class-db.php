@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '10';
+	const DB_VERSION = '11';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -52,6 +52,22 @@ class Feldbuch_DB {
 			role VARCHAR(20) NOT NULL DEFAULT 'worker',
 			PRIMARY KEY  (farm_id,user_id),
 			KEY user_id (user_id)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'farm_invite' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			farm_id BIGINT UNSIGNED NOT NULL,
+			token_hash CHAR(64) NOT NULL,
+			role VARCHAR(20) NOT NULL DEFAULT 'worker',
+			expires_at DATETIME NOT NULL,
+			single_use TINYINT(1) NOT NULL DEFAULT 0,
+			used_count INT UNSIGNED NOT NULL DEFAULT 0,
+			created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			revoked_at DATETIME NULL DEFAULT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY token_hash (token_hash),
+			KEY farm_id (farm_id)
 		) $c;" );
 
 		dbDelta( 'CREATE TABLE ' . self::t( 'field' ) . " (
@@ -382,7 +398,7 @@ class Feldbuch_DB {
 	public static function delete_farm( $farm_id ) {
 		global $wpdb;
 		$farm_id = (int) $farm_id;
-		foreach ( array( 'maintenance', 'nneed', 'nbalance', 'plan', 'entry', 'device', 'field', 'farm_ident', 'farm_user' ) as $tbl ) {
+		foreach ( array( 'maintenance', 'nneed', 'nbalance', 'plan', 'entry', 'device', 'field', 'farm_ident', 'farm_invite', 'farm_user' ) as $tbl ) {
 			$wpdb->delete( self::t( $tbl ), array( 'farm_id' => $farm_id ) );
 		}
 		$wpdb->delete( self::t( 'farm' ), array( 'id' => $farm_id ) );
