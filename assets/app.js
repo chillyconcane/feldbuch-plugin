@@ -275,19 +275,19 @@
 	/* ---------- Einträge ---------- */
 	function viewEntries() {
 		var w = canWrite();
-		var form = w ? '<details class="fb-acc" id="e-new"' + (state.entries.length ? '' : ' open') + '><summary>+ Neuer Eintrag</summary><div class="fb-accbody">' +
-			'<div class="fb-grid2"><div><label>Tätigkeit</label><select id="e-type">' + opt(TYPES) + '</select></div><div><label>Datum</label><input type="date" id="e-date" value="' + today() + '"></div></div>' +
+		var form = w ? '<details class="fb-acc" id="e-new"' + (state.entries.length ? '' : ' open') + '><summary>+ Neuer Eintrag</summary><div class="fb-accbody fb-eform">' +
+			'<div class="fb-ecol"><div class="fb-grid2"><div><label>Tätigkeit</label><select id="e-type">' + opt(TYPES) + '</select></div><div><label>Datum</label><input type="date" id="e-date" value="' + today() + '"></div></div>' +
 			'<label>Flächen</label><div class="fb-checks">' + (state.fields.map(function (f) { return '<label><input type="checkbox" class="e-f" value="' + f.id + '"' + (state.fields.length === 1 ? ' checked' : '') + '> ' + esc(f.name) + ' (' + fmtNum(f.area_ha, 2) + ' ha)</label>'; }).join('') || '<small>Zuerst Flächen anlegen.</small>') + '</div>' +
-			'<div id="e-ps"><div id="e-assist" class="fb-assist"></div><label id="e-prodlbl">Mittel / Produkt</label><input id="e-product" list="e-prodlist"><datalist id="e-prodlist">' + knownProducts() + '</datalist>' +
+			'</div><div class="fb-ecol"><div id="e-ps"><div id="e-assist" class="fb-assist"></div><label id="e-prodlbl">Mittel / Produkt</label><input id="e-product" list="e-prodlist"><datalist id="e-prodlist">' + knownProducts() + '</datalist>' +
 			'<div id="e-pshint" class="fb-ahint"></div><div class="fb-grid2" id="e-psx"><div><label>Zulassungsnr.</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div></div>' +
 			'<div class="fb-grid2 fb-mid"><div id="e-amtbox"><label>Menge</label><input id="e-amt" inputmode="decimal"><label>Einheit</label><select id="e-unit"></select></div>' +
 			'<div id="e-devbox"><label>Gerät (optional)</label><select id="e-dev"><option value="">kein Gerät</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + '<option value="__new">Neues Gerät anlegen …</option></select>' +
 			'<div id="e-dev2box" style="display:none"><label>Verbunden mit (z. B. Traktor)</label><select id="e-dev2"></select></div>' +
 			'<div id="e-newdev" style="display:none"><label>Name des neuen Geräts</label><input id="e-devname"><label>Art</label><select id="e-devkind">' + opt(DKINDS) + '</select></div>' +
 			'<label>Betriebsstunden</label><input id="e-hours" inputmode="decimal"></div></div>' +
-			'<label>Kultur (leer = von Fläche)</label><input id="e-crop"><label id="e-reasonlbl">Grund</label><input id="e-reason">' +
+			'</div><div class="fb-ecol fb-efull"><div class="fb-grid2"><div><label>Kultur (leer = von Fläche)</label><input id="e-crop"></div><div><label id="e-reasonlbl">Grund</label><input id="e-reason"></div></div>' +
 			'<div class="fb-grid2"><div><label>Anwender</label><input id="e-op"></div><div><label>Witterung</label><input id="e-wx"></div></div>' +
-			'<label>Bemerkung</label><textarea id="e-notes" rows="2"></textarea><button class="fb-btn" id="e-save">Eintrag speichern</button></div></details>' : '';
+			'<label>Bemerkung</label><textarea id="e-notes" rows="2"></textarea><button class="fb-btn" id="e-save">Eintrag speichern</button></div></div></details>' : '';
 		$('#fb-body').innerHTML = form + efilterBar() + '<div style="overflow:auto"><table class="fb-table"><thead><tr><th>Datum</th><th>Fläche</th><th>Tätigkeit</th><th>Mittel / Menge</th><th></th></tr></thead><tbody id="e-rows"></tbody></table></div>';
 		bindEfilter();
 		entryRows();

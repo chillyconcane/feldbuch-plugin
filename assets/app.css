@@ -68,6 +68,9 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-acc[open]>summary::after{transform:rotate(-135deg)}
 .fb-acc[open]>summary{border-bottom:1px solid var(--line);background:var(--g3)}
 .fb-accbody{padding:6px 18px 18px;max-width:760px}
+.fb-accbody.fb-eform{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 32px;align-items:start}
+.fb-eform .fb-efull{grid-column:1/-1}
+@media(max-width:900px){.fb-accbody.fb-eform{display:block}}
 .fb-app details>summary{color:var(--g1);font-weight:600}
 
 /* Liste, Tabelle */
