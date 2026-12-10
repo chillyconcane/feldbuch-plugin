@@ -334,7 +334,7 @@
 		var sv = $('#p-save'); if (!sv) return;
 		var fin = function () { state.selPlan = null; load(); };
 		sv.onclick = function () {
-			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { id: p.id || 0, field_id: fid, year: y, crop: $('#p-crop').value, variety: $('#p-var').value, sow_date: $('#p-sow').value, harvest_date: $('#p-har').value, status: $('#p-st').value, notes: $('#p-notes').value } }).then(fin).catch(function (e) { msg(e.message, true); });
+			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { plan_id: p.id || 0, field_id: fid, year: y, crop: $('#p-crop').value, variety: $('#p-var').value, sow_date: $('#p-sow').value, harvest_date: $('#p-har').value, status: $('#p-st').value, notes: $('#p-notes').value } }).then(fin).catch(function (e) { msg(e.message, true); });
 		};
 		$('#p-close').onclick = function () { state.selPlan = null; $('#p-form').innerHTML = ''; };
 		var dl = $('#p-del'); if (dl) dl.onclick = function () { if (confirm('Planung löschen?')) api('/farms/' + state.farm.id + '/plans/' + p.id, { method: 'DELETE' }).then(fin); };
