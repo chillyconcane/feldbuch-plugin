@@ -8,6 +8,53 @@ class Feldbuch_Geo {
 
 	const R = 6378137.0;
 
+	/** Grundstück (BEV-Katastralmappe, Österreich) an einem Punkt abfragen. Gibt array( geometry, kg, gnr ) oder WP_Error zurück. */
+	public static function parcel( $lat, $lng ) {
+		$lat = max( -85, min( 85, (float) $lat ) );
+		$lng = max( -180, min( 180, (float) $lng ) );
+		$x   = $lng * M_PI / 180 * self::R;
+		$y   = log( tan( M_PI / 4 + $lat * M_PI / 360 ) ) * self::R;
+		$url = add_query_arg(
+			array(
+				'SERVICE'       => 'WMS',
+				'VERSION'       => '1.1.1',
+				'REQUEST'       => 'GetFeatureInfo',
+				'LAYERS'        => 'KAT_DKM_GST-NFL',
+				'QUERY_LAYERS'  => 'KAT_DKM_GST-NFL',
+				'SRS'           => 'EPSG:3857',
+				'BBOX'          => sprintf( '%F,%F,%F,%F', $x - 50, $y - 50, $x + 50, $y + 50 ),
+				'WIDTH'         => 101,
+				'HEIGHT'        => 101,
+				'X'             => 50,
+				'Y'             => 50,
+				'INFO_FORMAT'   => 'application/json',
+				'FEATURE_COUNT' => 1,
+			),
+			'https://data.bev.gv.at/geoserver/BEVdataKAT/wms'
+		);
+		$res = wp_remote_get( $url, array( 'timeout' => 15 ) );
+		if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
+			return new WP_Error( 'feldbuch_parcel', 'Das Grundstücksregister (BEV) ist gerade nicht erreichbar.', array( 'status' => 502 ) );
+		}
+		$j = json_decode( wp_remote_retrieve_body( $res ), true );
+		$f = $j['features'][0] ?? null;
+		if ( ! $f || ! in_array( $f['geometry']['type'] ?? '', array( 'Polygon', 'MultiPolygon' ), true ) ) {
+			return new WP_Error( 'feldbuch_parcel', 'An dieser Stelle wurde kein Grundstück gefunden (nur Österreich).', array( 'status' => 404 ) );
+		}
+		$conv = function ( $c ) use ( &$conv ) {
+			if ( is_numeric( $c[0] ) ) {
+				return array( round( $c[0] / self::R * 180 / M_PI, 7 ), round( ( 2 * atan( exp( $c[1] / self::R ) ) - M_PI / 2 ) * 180 / M_PI, 7 ) );
+			}
+			return array_map( $conv, $c );
+		};
+		$geo = array( 'type' => $f['geometry']['type'], 'coordinates' => $conv( $f['geometry']['coordinates'] ) );
+		return array(
+			'geometry' => $geo,
+			'kg'       => (string) ( $f['properties']['KG'] ?? '' ),
+			'gnr'      => (string) ( $f['properties']['GNR'] ?? '' ),
+		);
+	}
+
 	/**
 	 * Nimmt GeoJSON (Feature, Geometry oder FeatureCollection mit einer Fläche) als String/Array
 	 * und gibt eine bereinigte Polygon/MultiPolygon-Geometry zurück oder null.

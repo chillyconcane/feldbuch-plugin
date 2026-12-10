@@ -28,10 +28,14 @@ class Feldbuch_REST {
 		$r( '/farms', 'POST', array( __CLASS__, 'farm_create' ), array( __CLASS__, 'perm_create_farm' ) );
 		$r( '/farms/(?P<id>\d+)/settings', 'GET', array( __CLASS__, 'settings_get' ), array( __CLASS__, 'perm_read' ), $farm );
 		$r( '/farms/(?P<id>\d+)/settings', 'POST', array( __CLASS__, 'settings_set' ), array( __CLASS__, 'perm_owner' ), $farm );
+		$r( '/farms/(?P<id>\d+)/members', 'GET', array( __CLASS__, 'members_list' ), array( __CLASS__, 'perm_owner' ), $farm );
 		$r( '/farms/(?P<id>\d+)/members', 'POST', array( __CLASS__, 'member_add' ), array( __CLASS__, 'perm_owner' ), $farm );
+		$r( '/farms/(?P<id>\d+)/members/(?P<uid>\d+)', 'POST', array( __CLASS__, 'member_role' ), array( __CLASS__, 'perm_owner' ), $farm );
+		$r( '/farms/(?P<id>\d+)/members/(?P<uid>\d+)', 'DELETE', array( __CLASS__, 'member_remove' ), array( __CLASS__, 'perm_owner' ), $farm );
 
 		$r( '/farms/(?P<id>\d+)/fields', 'GET', array( __CLASS__, 'fields_list' ), array( __CLASS__, 'perm_read' ), $farm );
 		$r( '/farms/(?P<id>\d+)/fields', 'POST', array( __CLASS__, 'field_create' ), array( __CLASS__, 'perm_write' ), $farm );
+		$r( '/farms/(?P<id>\d+)/parcel', 'GET', array( __CLASS__, 'parcel_at' ), array( __CLASS__, 'perm_write' ), $farm );
 		$r( '/farms/(?P<id>\d+)/fields/import', 'POST', array( __CLASS__, 'fields_import' ), array( __CLASS__, 'perm_write' ), $farm );
 		$r( '/farms/(?P<id>\d+)/fields/(?P<fid>\d+)', 'POST', array( __CLASS__, 'field_update' ), array( __CLASS__, 'perm_write' ), $farm );
 		$r( '/farms/(?P<id>\d+)/fields/(?P<fid>\d+)', 'DELETE', array( __CLASS__, 'field_delete' ), array( __CLASS__, 'perm_owner' ), $farm );
@@ -135,6 +139,24 @@ class Feldbuch_REST {
 		}
 		// Immer dieselbe Antwort: sie verrät nicht, ob die Adresse registriert ist.
 		return array( 'ok' => true, 'message' => 'Falls zu dieser Adresse ein Konto besteht, wurde die Person hinzugefügt.' );
+	}
+
+	public static function parcel_at( $req ) {
+		return Feldbuch_Geo::parcel( (float) $req->get_param( 'lat' ), (float) $req->get_param( 'lng' ) );
+	}
+
+	public static function members_list( $req ) {
+		return array( 'members' => Feldbuch_DB::members( (int) $req['id'] ), 'me' => get_current_user_id() );
+	}
+
+	public static function member_role( $req ) {
+		$res = Feldbuch_DB::set_role( (int) $req['id'], (int) $req['uid'], (string) $req->get_param( 'role' ) );
+		return is_wp_error( $res ) ? $res : array( 'ok' => true );
+	}
+
+	public static function member_remove( $req ) {
+		$res = Feldbuch_DB::remove_member( (int) $req['id'], (int) $req['uid'] );
+		return is_wp_error( $res ) ? $res : array( 'ok' => true );
 	}
 
 	/** Zweistelliger Ländercode, groß; leer erlaubt wenn $allow_empty (dann gilt das Land des Betriebs). */

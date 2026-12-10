@@ -30,6 +30,31 @@ class Feldbuch_Admin {
 				$msg = 'Neue Installations-ID vergeben. Die alte ist als Vorgänger vermerkt.';
 			}
 		}
+		if ( isset( $_POST['feldbuch_farm_action'] ) && check_admin_referer( 'feldbuch_farm' ) ) {
+			$fid = (int) ( $_POST['farm_id'] ?? 0 );
+			$act = sanitize_key( wp_unslash( $_POST['feldbuch_farm_action'] ) );
+			if ( $fid && Feldbuch_DB::get_farm( $fid ) ) {
+				if ( 'delete' === $act ) {
+					Feldbuch_DB::delete_farm( $fid );
+					$msg = 'Betrieb samt Daten gelöscht.';
+				} elseif ( 'add' === $act ) {
+					$user = get_user_by( 'email', sanitize_email( wp_unslash( $_POST['member_email'] ?? '' ) ) );
+					$role = sanitize_key( wp_unslash( $_POST['member_role'] ?? 'worker' ) );
+					if ( ! $user ) {
+						$msg = 'Benutzer nicht gefunden.';
+					} elseif ( null !== Feldbuch_DB::role( $fid, $user->ID ) ) {
+						$res = Feldbuch_DB::set_role( $fid, $user->ID, $role );
+						$msg = is_wp_error( $res ) ? $res->get_error_message() : 'Rolle geändert.';
+					} elseif ( in_array( $role, array( 'owner', 'worker', 'viewer' ), true ) ) {
+						Feldbuch_DB::add_member( $fid, $user->ID, $role );
+						$msg = 'Mitglied zugeordnet.';
+					}
+				} elseif ( 'remove' === $act ) {
+					$res = Feldbuch_DB::remove_member( $fid, (int) ( $_POST['user_id'] ?? 0 ) );
+					$msg = is_wp_error( $res ) ? $res->get_error_message() : 'Mitglied entfernt.';
+				}
+			}
+		}
 		if ( isset( $_POST['feldbuch_admin'] ) && check_admin_referer( 'feldbuch_admin' ) ) {
 			update_option( 'feldbuch_allow_signup', empty( $_POST['allow_signup'] ) ? 0 : 1 );
 			update_option( 'feldbuch_url_imprint', esc_url_raw( wp_unslash( $_POST['url_imprint'] ?? '' ) ) );
@@ -89,9 +114,34 @@ class Feldbuch_Admin {
 				<?php submit_button(); ?>
 			</form>
 			<h2>Betriebe</h2>
-			<table class="widefat striped"><thead><tr><th>Name</th><th>Betriebsnr.</th><th>Flächen</th></tr></thead><tbody>
-			<?php foreach ( $farms as $f ) : ?>
-				<tr><td><?php echo esc_html( $f->name ); ?></td><td><?php echo esc_html( $f->betriebsnummer ); ?></td><td><?php echo (int) $f->fields; ?></td></tr>
+			<table class="widefat striped"><thead><tr><th>Name</th><th>Betriebsnr.</th><th>Flächen</th><th>Mitglieder</th><th></th></tr></thead><tbody>
+			<?php
+			foreach ( $farms as $f ) :
+				$cnt = Feldbuch_DB::farm_counts( (int) $f->id );
+				$msg_del = sprintf( 'Betrieb "%s" mit %d Flächen, %d Einträgen, %d Geräten und %d Plänen endgültig löschen? Das kann nicht rückgängig gemacht werden.', $f->name, $cnt['field'], $cnt['entry'], $cnt['device'], $cnt['plan'] );
+				?>
+				<tr><td><?php echo esc_html( $f->name ); ?></td><td><?php echo esc_html( $f->betriebsnummer ); ?></td><td><?php echo (int) $f->fields; ?></td>
+				<td>
+					<?php foreach ( Feldbuch_DB::members( (int) $f->id ) as $m ) : ?>
+						<form method="post" style="margin:0 0 4px"><?php wp_nonce_field( 'feldbuch_farm' ); ?>
+							<input type="hidden" name="farm_id" value="<?php echo (int) $f->id; ?>"><input type="hidden" name="user_id" value="<?php echo (int) $m['user_id']; ?>">
+							<?php echo esc_html( $m['name'] . ' (' . $m['email'] . ') – ' . $m['role'] ); ?>
+							<button class="button-link-delete" name="feldbuch_farm_action" value="remove" onclick="return confirm('Mitglied entfernen?');">entfernen</button>
+						</form>
+					<?php endforeach; ?>
+					<form method="post" style="margin-top:6px"><?php wp_nonce_field( 'feldbuch_farm' ); ?>
+						<input type="hidden" name="farm_id" value="<?php echo (int) $f->id; ?>">
+						<input type="email" name="member_email" placeholder="E-Mail des Benutzers">
+						<select name="member_role"><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option><option value="owner">Inhaber</option></select>
+						<button class="button" name="feldbuch_farm_action" value="add">zuordnen</button>
+					</form>
+				</td>
+				<td>
+					<form method="post"><?php wp_nonce_field( 'feldbuch_farm' ); ?>
+						<input type="hidden" name="farm_id" value="<?php echo (int) $f->id; ?>">
+						<button class="button button-link-delete" name="feldbuch_farm_action" value="delete" onclick="return confirm(<?php echo esc_attr( wp_json_encode( $msg_del ) ); ?>);">Betrieb löschen</button>
+					</form>
+				</td></tr>
 			<?php endforeach; ?>
 			</tbody></table>
 		</div>

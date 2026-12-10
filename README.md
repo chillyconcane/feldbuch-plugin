@@ -52,6 +52,15 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Nutzer ohne Admin-Rechte sehen die WordPress-Werkzeugleiste nicht (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar', '__return_false' )`).
 
+## 0.13.0 – Betriebe, Mitglieder, Karte, Planung
+
+- **Versionen:** Plugin und Theme tragen ab jetzt immer dieselbe Nummer.
+- **Betriebe:** Der Administrator kann in den agridoc-Einstellungen einen Betrieb samt allen Daten löschen (mit Sicherheitsabfrage) und Mitglieder zuordnen, Rolle ändern oder entfernen. Normale Nutzer legen höchstens einen eigenen Betrieb an (nur bei aktiver Community-Anmeldung).
+- **Mitglieder:** Inhaber verwalten die Mitglieder ihres Betriebs im Tab Betrieb (hinzufügen per E-Mail, Rolle ändern, entfernen). Der letzte Inhaber bleibt geschützt.
+- **Karte:** Ein Grundstück (Österreich, BEV) wird per Rechtsklick übernommen, am Handy mit langem Drücken oder dem Knopf „Grundstück in der Mitte“. Linksklick übernimmt nichts.
+- **Planung:** Kultur-Kacheln eckig. Erweiterte (vorläufige) Kulturliste mit EPPO-Code, der Code wird im Plan gespeichert und im Eintrag vorbelegt.
+- **Einträge:** Filter und Sortierung sitzen im Tabellenkopf.
+
 ## 0.12.1 – Update-Fenster bricht nicht mehr ab
 
 Das Update muss nicht mehr zweimal ausgeführt werden: Die installierte Version wird von der Platte gelesen, nicht aus dem noch laufenden alten Code. Während eines Plugin-Updates wird nicht mehr bei GitHub nachgefragt (kürzere Wartezeit, Zwischenspeicher bleibt erhalten). Dadurch läuft das Update bis zur Erfolgsmeldung durch.
