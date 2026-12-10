@@ -60,7 +60,31 @@ class Feldbuch_PDF extends FPDF {
 			$amount = null !== $e->amount_per_ha ? rtrim( rtrim( number_format( (float) $e->amount_per_ha, 3, ',', '' ), '0' ), ',' ) . ' ' . $e->unit : '';
 			$total  = null !== $e->total_amount ? rtrim( rtrim( number_format( (float) $e->total_amount, 3, ',', '' ), '0' ), ',' ) . ' ' . preg_replace( '#/ha$#', '', $e->unit ) : '';
 			$prod   = trim( $e->product . ( $e->reg_nr ? ' (' . $e->reg_nr . ')' : '' ) . ( $e->device_name ? ' | Gerät: ' . $e->device_name . ( $e->device2_name ? ' + ' . $e->device2_name : '' ) : '' ) . ( $e->hours ? ' | ' . rtrim( rtrim( number_format( (float) $e->hours, 2, ',', '' ), '0' ), ',' ) . ' h' : '' ), ' |' );
-			$why    = trim( $e->reason . ( $e->waiting_days ? ' | Wartefrist ' . $e->waiting_days . ' d' : '' ) . ( $e->weather ? ' | ' . $e->weather : '' ) . ( $e->notes ? ' | ' . $e->notes : '' ), ' |' );
+			$extra  = array();
+			if ( $e->eppo_code ) {
+				$extra[] = 'EPPO ' . $e->eppo_code;
+			}
+			if ( $e->bbch ) {
+				$extra[] = 'BBCH ' . $e->bbch;
+			}
+			if ( $e->entry_time ) {
+				$extra[] = $e->entry_time . ' Uhr';
+			}
+			if ( $e->app_type ) {
+				$extra[] = ucfirst( $e->app_type );
+			}
+			$ctr = $e->geojson ? Feldbuch_Geo::center( $e->geojson ) : null;
+			if ( $ctr ) {
+				$extra[] = 'Lage ' . number_format( $ctr[0], 5, ',', '' ) . ' N, ' . number_format( $ctr[1], 5, ',', '' ) . ' O';
+			}
+			if ( $e->voided_at ) {
+				$extra[] = ( $e->superseded_by ? 'BERICHTIGT durch neueren Eintrag' : 'STORNIERT' ) . ' am ' . date_i18n( 'd.m.Y', strtotime( $e->voided_at ) ) . ( $e->voided_by ? ' (' . $e->voided_by . ')' : '' );
+			}
+			if ( $e->corrects_id ) {
+				$extra[] = 'Berichtigung zu früherem Eintrag';
+			}
+			$why    = trim( ( $extra ? implode( ' | ', $extra ) . ' | ' : '' ) . $e->reason . ( $e->waiting_days ? ' | Wartefrist ' . $e->waiting_days . ' d' : '' ) . ( $e->weather ? ' | ' . $e->weather : '' ) . ( $e->notes ? ' | ' . $e->notes : '' ), ' |' );
+			$pdf->SetTextColor( $e->voided_at ? 128 : 0 );
 			$pdf->Row(
 				array(
 					date_i18n( 'd.m.Y', strtotime( $e->entry_date ) ),
@@ -76,8 +100,10 @@ class Feldbuch_PDF extends FPDF {
 				)
 			);
 		}
+		$pdf->SetTextColor( 0 );
 		$pdf->Ln( 4 );
 		$pdf->SetFont( 'Arial', 'I', 7 );
+		$pdf->Cell( 0, 4, self::txt( 'Stornierte und berichtigte Einträge sind grau markiert; sie bleiben als Nachweis erhalten und werden nie gelöscht.' ), 0, 1 );
 		$pdf->Cell( 0, 4, self::txt( 'Erstellt am ' . date_i18n( 'd.m.Y H:i' ) . ' mit agridoc. Die Angaben beruhen auf den Eingaben des Betriebs.' ), 0, 1 );
 
 		nocache_headers();

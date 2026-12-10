@@ -81,6 +81,30 @@ class Feldbuch_Geo {
 		return round( max( 0, $m2 ) / 10000, 4 );
 	}
 
+	/** Mittelpunkt (lat, lng) der äußeren Ringe einer gespeicherten Geometrie (JSON-String oder Array) oder null. */
+	public static function center( $geometry ) {
+		if ( is_string( $geometry ) ) {
+			$geometry = json_decode( $geometry, true );
+		}
+		if ( ! is_array( $geometry ) || empty( $geometry['coordinates'] ) ) {
+			return null;
+		}
+		$polys = 'Polygon' === ( $geometry['type'] ?? '' ) ? array( $geometry['coordinates'] ) : $geometry['coordinates'];
+		$sx    = 0.0;
+		$sy    = 0.0;
+		$n     = 0;
+		foreach ( $polys as $poly ) {
+			foreach ( (array) ( $poly[0] ?? array() ) as $pt ) {
+				if ( isset( $pt[0], $pt[1] ) ) {
+					$sx += (float) $pt[0];
+					$sy += (float) $pt[1];
+					++$n;
+				}
+			}
+		}
+		return $n ? array( round( $sy / $n, 6 ), round( $sx / $n, 6 ) ) : null;
+	}
+
 	private static function ring_area( $ring ) {
 		$n = count( $ring );
 		if ( $n < 4 ) {

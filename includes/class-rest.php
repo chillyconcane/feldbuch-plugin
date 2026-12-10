@@ -9,6 +9,7 @@ class Feldbuch_REST {
 
 	const TYPES = array( 'pflanzenschutz', 'pflanzenstaerkung', 'duengung', 'bewaesserung', 'bodenbearbeitung', 'beikraut', 'aussaat', 'pflanzung', 'schnitt', 'mahd', 'beweidung', 'rodung', 'bodenprobe', 'kontrolle', 'ernte', 'sonstiges' );
 	const DEVICE_KINDS = array( 'traktor', 'hacke', 'striegel', 'fraese', 'bodenbearbeitung', 'spritze', 'streuer', 'mulcher', 'maehwerk', 'saemaschine', 'entlauber', 'vollernter', 'bewaesserung', 'sonstiges' );
+	const APP_TYPES = array( 'spritzen', 'spruehen', 'streuen', 'giessen', 'beizen', 'sonstige' );
 	const KINDS = array( 'schlag', 'ried', 'parzelle', 'grünland', 'sonstiges' );
 
 	public static function init() {
@@ -37,7 +38,8 @@ class Feldbuch_REST {
 
 		$r( '/farms/(?P<id>\d+)/entries', 'GET', array( __CLASS__, 'entries_list' ), array( __CLASS__, 'perm_read' ), $farm );
 		$r( '/farms/(?P<id>\d+)/entries', 'POST', array( __CLASS__, 'entries_create' ), array( __CLASS__, 'perm_write' ), $farm );
-		$r( '/farms/(?P<id>\d+)/entries/(?P<eid>\d+)', 'DELETE', array( __CLASS__, 'entry_delete' ), array( __CLASS__, 'perm_owner' ), $farm );
+		$r( '/farms/(?P<id>\d+)/entries/(?P<eid>\d+)/void', 'POST', array( __CLASS__, 'entry_void' ), array( __CLASS__, 'perm_owner' ), $farm );
+		$r( '/farms/(?P<id>\d+)/entries/(?P<eid>\d+)/unvoid', 'POST', array( __CLASS__, 'entry_unvoid' ), array( __CLASS__, 'perm_owner' ), $farm );
 
 		$r( '/farms/(?P<id>\d+)/devices', 'GET', array( __CLASS__, 'devices_list' ), array( __CLASS__, 'perm_read' ), $farm );
 		$r( '/farms/(?P<id>\d+)/devices', 'POST', array( __CLASS__, 'device_create' ), array( __CLASS__, 'perm_write' ), $farm );
@@ -48,7 +50,10 @@ class Feldbuch_REST {
 		Feldbuch_Planning::routes( $r, $farm );
 		Feldbuch_Assistant::routes( $r, $farm );
 
+		Feldbuch_Nitrogen::routes( $r, $farm );
+
 		$r( '/farms/(?P<id>\d+)/pdf', 'GET', array( __CLASS__, 'pdf' ), array( __CLASS__, 'perm_read' ), $farm );
+		$r( '/farms/(?P<id>\d+)/export', 'GET', array( __CLASS__, 'export' ), array( __CLASS__, 'perm_read' ), $farm );
 	}
 
 	/* ---------- Berechtigungen ---------- */
@@ -319,8 +324,8 @@ class Feldbuch_REST {
 		global $wpdb;
 		$args = array();
 		$sql  = self::entry_filter_sql( $req, $args );
-		$q    = 'SELECT e.*, f.name AS field_name, f.area_ha AS field_area, f.kind AS field_kind, f.ref_nr AS field_ref, d.name AS device_name, d2.name AS device2_name, u.display_name AS user_name FROM '
-			. Feldbuch_DB::t( 'entry' ) . ' e JOIN ' . Feldbuch_DB::t( 'field' ) . ' f ON f.id=e.field_id LEFT JOIN ' . Feldbuch_DB::t( 'device' ) . ' d ON d.id=e.device_id LEFT JOIN ' . Feldbuch_DB::t( 'device' ) . ' d2 ON d2.id=e.device2_id LEFT JOIN ' . $wpdb->users . ' u ON u.ID=e.user_id'
+		$q    = 'SELECT e.*, f.name AS field_name, f.area_ha AS field_area, f.kind AS field_kind, f.ref_nr AS field_ref, d.name AS device_name, d2.name AS device2_name, u.display_name AS user_name, f.uuid AS field_uuid, c.uuid AS corrects_uuid, s.uuid AS superseded_uuid FROM '
+			. Feldbuch_DB::t( 'entry' ) . ' e LEFT JOIN ' . Feldbuch_DB::t( 'entry' ) . ' c ON c.id=e.corrects_id LEFT JOIN ' . Feldbuch_DB::t( 'entry' ) . ' s ON s.id=e.superseded_by JOIN ' . Feldbuch_DB::t( 'field' ) . ' f ON f.id=e.field_id LEFT JOIN ' . Feldbuch_DB::t( 'device' ) . ' d ON d.id=e.device_id LEFT JOIN ' . Feldbuch_DB::t( 'device' ) . ' d2 ON d2.id=e.device2_id LEFT JOIN ' . $wpdb->users . ' u ON u.ID=e.user_id'
 			. $sql . ' ORDER BY e.entry_date DESC, e.id DESC LIMIT ' . (int) $limit;
 		return $wpdb->get_results( $wpdb->prepare( $q, $args ) );
 	}
@@ -353,6 +358,14 @@ class Feldbuch_REST {
 					'device_name'   => $e->device_name,
 					'hours'         => $e->hours,
 					'user_name'     => $e->user_name,
+					'eppo_code'     => $e->eppo_code,
+					'bbch'          => $e->bbch,
+					'entry_time'    => $e->entry_time,
+					'app_type'      => $e->app_type,
+					'voided_at'     => $e->voided_at,
+					'voided_by'     => $e->voided_by,
+					'corrects_id'   => $e->corrects_id ? (int) $e->corrects_id : null,
+					'superseded_by' => $e->superseded_by ? (int) $e->superseded_by : null,
 				);
 			},
 			self::query_entries( $req, 500 )
@@ -378,8 +391,33 @@ class Feldbuch_REST {
 		if ( ! $type || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) || ! $ids ) {
 			return new WP_Error( 'feldbuch_entry', 'Typ, Datum und mindestens eine Fläche sind erforderlich.', array( 'status' => 400 ) );
 		}
-		if ( 'pflanzenschutz' === $type && '' === trim( (string) ( $p['product'] ?? '' ) ) ) {
-			return new WP_Error( 'feldbuch_entry', 'Bei Pflanzenschutz ist das Mittel anzugeben.', array( 'status' => 400 ) );
+		if ( 'pflanzenschutz' === $type ) {
+			if ( '' === trim( (string) ( $p['product'] ?? '' ) ) ) {
+				return new WP_Error( 'feldbuch_entry', 'Bei Pflanzenschutz ist das Mittel anzugeben.', array( 'status' => 400 ) );
+			}
+			if ( '' === trim( (string) ( $p['reg_nr'] ?? '' ) ) ) {
+				return new WP_Error( 'feldbuch_entry', 'Bei Pflanzenschutz ist die Zulassungsnummer (Pflanzenschutzmittelregisternummer) anzugeben.', array( 'status' => 400 ) );
+			}
+			if ( ! preg_match( '/^[A-Za-z0-9]{3,10}$/', trim( (string) ( $p['eppo_code'] ?? '' ) ) ) ) {
+				return new WP_Error( 'feldbuch_entry', 'Bei Pflanzenschutz ist der EPPO-Code der Kultur anzugeben (3 bis 10 Zeichen, z. B. VITVI für Wein).', array( 'status' => 400 ) );
+			}
+		}
+		$time = trim( (string) ( $p['entry_time'] ?? '' ) );
+		if ( '' !== $time && ! preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', $time ) ) {
+			return new WP_Error( 'feldbuch_entry', 'Die Uhrzeit muss im Format HH:MM angegeben werden.', array( 'status' => 400 ) );
+		}
+		$app_type = in_array( $p['app_type'] ?? '', self::APP_TYPES, true ) ? $p['app_type'] : '';
+		$bbch     = preg_replace( '/[^0-9]/', '', (string) ( $p['bbch'] ?? '' ) );
+		$old      = null;
+		$old_id   = (int) ( $p['corrects_id'] ?? 0 );
+		if ( $old_id ) {
+			$old = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . Feldbuch_DB::t( 'entry' ) . ' WHERE id=%d AND farm_id=%d', $old_id, $farm ) );
+			if ( ! $old || $old->superseded_by ) {
+				return new WP_Error( 'feldbuch_entry', 'Der Eintrag, der berichtigt werden soll, wurde nicht gefunden oder ist bereits berichtigt.', array( 'status' => 400 ) );
+			}
+			if ( 1 !== count( $ids ) ) {
+				return new WP_Error( 'feldbuch_entry', 'Eine Berichtigung gilt für genau eine Fläche.', array( 'status' => 400 ) );
+			}
 		}
 		$per_ha   = self::dec( $p['amount_per_ha'] ?? null );
 		$dev_id   = (int) ( $p['device_id'] ?? 0 );
@@ -457,19 +495,59 @@ class Feldbuch_REST {
 					'operator'        => sanitize_text_field( (string) ( $p['operator'] ?? '' ) ),
 					'weather'         => sanitize_text_field( (string) ( $p['weather'] ?? '' ) ),
 					'waiting_days'    => isset( $p['waiting_days'] ) && is_numeric( $p['waiting_days'] ) ? (int) $p['waiting_days'] : null,
+					'eppo_code'       => 'pflanzenschutz' === $type ? strtoupper( trim( (string) $p['eppo_code'] ) ) : strtoupper( substr( preg_replace( '/[^A-Za-z0-9]/', '', (string) ( $p['eppo_code'] ?? '' ) ), 0, 10 ) ),
+					'bbch'            => substr( $bbch, 0, 3 ),
+					'entry_time'      => $time,
+					'app_type'        => $app_type,
+					'geojson'         => ( 'pflanzenschutz' === $type && $field->geojson ) ? $field->geojson : null,
+					'corrects_id'     => $old ? $old_id : null,
 					'notes'           => sanitize_textarea_field( (string) ( $p['notes'] ?? '' ) ),
 					'created_at'      => current_time( 'mysql' ),
 				) )
 			);
 			++$created;
+			if ( $old && $wpdb->insert_id ) {
+				// Berichtigung: der alte Eintrag bleibt erhalten, wird ausgegraut und verweist auf den neuen
+				$wpdb->update(
+					Feldbuch_DB::t( 'entry' ),
+					array(
+						'voided_at'     => current_time( 'mysql' ),
+						'voided_by'     => mb_substr( Feldbuch_Identity::user_name( get_current_user_id() ), 0, 190 ),
+						'superseded_by' => (int) $wpdb->insert_id,
+					),
+					array( 'id' => $old_id, 'farm_id' => $farm )
+				);
+			}
 		}
 		return array( 'created' => $created, 'warnings' => $warnings );
 	}
 
-	public static function entry_delete( $req ) {
+	/** Einträge werden nie gelöscht (Aufbewahrungspflicht): „Löschen“ graut sie nur aus. Der Inhalt bleibt unverändert. */
+	public static function entry_void( $req ) {
 		global $wpdb;
-		$wpdb->delete( Feldbuch_DB::t( 'entry' ), array( 'id' => (int) $req['eid'], 'farm_id' => (int) $req['id'] ) );
-		return array( 'deleted' => true );
+		$wpdb->query(
+			$wpdb->prepare(
+				'UPDATE ' . Feldbuch_DB::t( 'entry' ) . ' SET voided_at=%s, voided_by=%s WHERE id=%d AND farm_id=%d AND voided_at IS NULL',
+				current_time( 'mysql' ),
+				mb_substr( Feldbuch_Identity::user_name( get_current_user_id() ), 0, 190 ),
+				(int) $req['eid'],
+				(int) $req['id']
+			)
+		);
+		return array( 'voided' => true );
+	}
+
+	/** Blendet einen ausgegrauten Eintrag wieder ein. Berichtigte Einträge bleiben grau (der neue Eintrag gilt). */
+	public static function entry_unvoid( $req ) {
+		global $wpdb;
+		$wpdb->query(
+			$wpdb->prepare(
+				'UPDATE ' . Feldbuch_DB::t( 'entry' ) . " SET voided_at=NULL, voided_by='' WHERE id=%d AND farm_id=%d AND superseded_by IS NULL",
+				(int) $req['eid'],
+				(int) $req['id']
+			)
+		);
+		return array( 'voided' => false );
 	}
 
 	/* ---------- Betriebs-Einstellungen ---------- */
@@ -512,7 +590,7 @@ class Feldbuch_REST {
 		$last = $hist ? $hist[0]->maint_date : null;
 		$base = $last ?: substr( $d->created_at, 0, 10 );
 		$use  = $wpdb->get_row(
-			$wpdb->prepare( 'SELECT COALESCE(SUM(treated_area_ha),0) AS ha, COALESCE(SUM(hours),0) AS h FROM ' . Feldbuch_DB::t( 'entry' ) . ' WHERE (device_id=%d OR device2_id=%d) AND entry_date>%s', $d->id, $d->id, $base )
+			$wpdb->prepare( 'SELECT COALESCE(SUM(treated_area_ha),0) AS ha, COALESCE(SUM(hours),0) AS h FROM ' . Feldbuch_DB::t( 'entry' ) . ' WHERE voided_at IS NULL AND (device_id=%d OR device2_id=%d) AND entry_date>%s', $d->id, $d->id, $base )
 		);
 		// Wartung: Fortschritt je Kriterium (1.0 = fällig), das zuerst erreichte zählt
 		$ratios = array();
@@ -671,6 +749,93 @@ class Feldbuch_REST {
 		$farm    = Feldbuch_DB::get_farm( (int) $req['id'] );
 		$entries = self::query_entries( $req, 5000 );
 		Feldbuch_PDF::render_report( $farm, $entries, (string) $req->get_param( 'from' ), (string) $req->get_param( 'to' ) );
+		exit;
+	}
+
+	/** Strukturierter Export (CSV oder JSON) der Einträge, maschinenlesbar. Gleiche Filter wie das PDF. */
+	public static function export( $req ) {
+		$farm = Feldbuch_DB::get_farm( (int) $req['id'] );
+		$json = 'json' === (string) $req->get_param( 'format' );
+		$rows = array_reverse( self::query_entries( $req, 100000 ) );
+		$head = array( 'id', 'status', 'berichtigung_zu', 'berichtigt_durch', 'datum', 'uhrzeit', 'taetigkeit', 'flaeche', 'flaeche_nr', 'flaeche_id', 'flaeche_ha', 'lage_lat', 'lage_lng', 'kultur', 'eppo_code', 'bbch', 'mittel', 'zulassungsnr', 'anwendungsart', 'menge_je_ha', 'einheit', 'behandelte_flaeche_ha', 'gesamtmenge', 'wartefrist_tage', 'grund', 'anwender', 'witterung', 'geraet', 'geraet_verbunden', 'betriebsstunden', 'bemerkung', 'erfasst_am', 'erfasst_von', 'storniert_am', 'storniert_von' );
+		$out  = array();
+		foreach ( $rows as $e ) {
+			$c     = $e->geojson ? Feldbuch_Geo::center( $e->geojson ) : null;
+			$out[] = array(
+				'id'                    => $e->uuid,
+				'status'                => $e->superseded_by ? 'berichtigt' : ( $e->voided_at ? 'storniert' : 'aktiv' ),
+				'berichtigung_zu'       => $e->corrects_uuid ?: '',
+				'berichtigt_durch'      => $e->superseded_uuid ?: '',
+				'datum'                 => $e->entry_date,
+				'uhrzeit'               => $e->entry_time,
+				'taetigkeit'            => Feldbuch_PDF::type_label( $e->type ),
+				'flaeche'               => $e->field_name,
+				'flaeche_nr'            => $e->field_ref,
+				'flaeche_id'            => $e->field_uuid,
+				'flaeche_ha'            => null !== $e->field_area ? (float) $e->field_area : '',
+				'lage_lat'              => $c ? $c[0] : '',
+				'lage_lng'              => $c ? $c[1] : '',
+				'kultur'                => $e->crop,
+				'eppo_code'             => $e->eppo_code,
+				'bbch'                  => $e->bbch,
+				'mittel'                => $e->product,
+				'zulassungsnr'          => $e->reg_nr,
+				'anwendungsart'         => $e->app_type,
+				'menge_je_ha'           => null !== $e->amount_per_ha ? (float) $e->amount_per_ha : '',
+				'einheit'               => $e->unit,
+				'behandelte_flaeche_ha' => null !== $e->treated_area_ha ? (float) $e->treated_area_ha : '',
+				'gesamtmenge'           => null !== $e->total_amount ? (float) $e->total_amount : '',
+				'wartefrist_tage'       => null !== $e->waiting_days ? (int) $e->waiting_days : '',
+				'grund'                 => $e->reason,
+				'anwender'              => $e->operator ?: $e->user_name,
+				'witterung'             => $e->weather,
+				'geraet'                => (string) $e->device_name,
+				'geraet_verbunden'      => (string) $e->device2_name,
+				'betriebsstunden'       => null !== $e->hours ? (float) $e->hours : '',
+				'bemerkung'             => $e->notes,
+				'erfasst_am'            => $e->created_at,
+				'erfasst_von'           => $e->creator_name ?: $e->user_name,
+				'storniert_am'          => (string) $e->voided_at,
+				'storniert_von'         => $e->voided_by,
+			);
+		}
+		nocache_headers();
+		$name = 'agridoc-aufzeichnungen-' . gmdate( 'Y-m-d' );
+		if ( $json ) {
+			// Im JSON zusätzlich die Flächengeometrie (GeoJSON) bei Pflanzenschutz-Einträgen
+			foreach ( $out as $i => $o ) {
+				$o['geometrie'] = $rows[ $i ]->geojson ? json_decode( $rows[ $i ]->geojson, true ) : null;
+				$out[ $i ]      = $o;
+			}
+			header( 'Content-Type: application/json; charset=utf-8' );
+			header( 'Content-Disposition: attachment; filename="' . $name . '.json"' );
+			echo wp_json_encode(
+				array(
+					'format'      => 'agridoc-aufzeichnungen',
+					'version'     => 1,
+					'exportiert'  => gmdate( 'c' ),
+					'betrieb'     => $farm ? array( 'name' => $farm->name, 'betriebsnummer' => $farm->betriebsnummer, 'id' => $farm->uuid ) : null,
+					'eintraege'   => $out,
+				),
+				JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT
+			);
+			exit;
+		}
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . $name . '.csv"' );
+		$fh = fopen( 'php://output', 'w' );
+		fwrite( $fh, "\xEF\xBB\xBF" ); // BOM, damit Excel UTF-8 erkennt
+		fputcsv( $fh, $head, ';' );
+		foreach ( $out as $o ) {
+			fputcsv( $fh, array_map( function ( $v ) {
+				if ( is_float( $v ) ) {
+					return str_replace( '.', ',', (string) $v );
+				}
+				// Schutz vor Formel-Einschleusung in Tabellenprogrammen
+				return ( is_string( $v ) && '' !== $v && false !== strpos( "=+@\t\r", $v[0] ) ) ? "'" . $v : $v;
+			}, array_values( $o ) ), ';' );
+		}
+		fclose( $fh );
 		exit;
 	}
 }

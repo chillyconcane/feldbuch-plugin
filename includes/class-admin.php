@@ -32,6 +32,8 @@ class Feldbuch_Admin {
 		}
 		if ( isset( $_POST['feldbuch_admin'] ) && check_admin_referer( 'feldbuch_admin' ) ) {
 			update_option( 'feldbuch_allow_signup', empty( $_POST['allow_signup'] ) ? 0 : 1 );
+			update_option( 'feldbuch_url_imprint', esc_url_raw( wp_unslash( $_POST['url_imprint'] ?? '' ) ) );
+			update_option( 'feldbuch_url_privacy', esc_url_raw( wp_unslash( $_POST['url_privacy'] ?? '' ) ) );
 			$name = sanitize_text_field( wp_unslash( $_POST['farm_name'] ?? '' ) );
 			if ( '' !== $name ) {
 				$email = sanitize_email( wp_unslash( $_POST['owner_email'] ?? '' ) );
@@ -75,6 +77,15 @@ class Feldbuch_Admin {
 				<h2>Community-Betrieb</h2>
 				<label><input type="checkbox" name="allow_signup" value="1" <?php checked( get_option( 'feldbuch_allow_signup', 0 ) ); ?>>
 					Angemeldete Benutzer dürfen selbst einen Betrieb anlegen (zentrale Installation für viele kleine Betriebe)</label>
+				<h2>Impressum und Datenschutz</h2>
+				<p>Die Links erscheinen unten in der App. Wer die Anwendung für andere Betriebe anbietet (Community), braucht ein Impressum und eine Datenschutzerklärung. Die App überträgt die IP-Adresse der Nutzer an Kartenanbieter (Esri, basemap.at, OpenStreetMap) und bei der Ortssuche den Suchtext an Nominatim. Das gehört in die Datenschutzerklärung. Kein Rechtstext, bitte im Zweifel rechtlich prüfen lassen.</p>
+				<table class="form-table">
+					<tr><th>Impressum (URL)</th><td><input name="url_imprint" type="url" class="regular-text" value="<?php echo esc_attr( get_option( 'feldbuch_url_imprint', '' ) ); ?>"></td></tr>
+					<tr><th>Datenschutzerklärung (URL)</th><td><input name="url_privacy" type="url" class="regular-text" value="<?php echo esc_attr( get_option( 'feldbuch_url_privacy', '' ) ); ?>"></td></tr>
+				</table>
+				<?php if ( get_option( 'feldbuch_allow_signup', 0 ) && ( ! get_option( 'feldbuch_url_imprint', '' ) || ! get_option( 'feldbuch_url_privacy', '' ) ) ) : ?>
+					<div class="notice notice-warning inline"><p><strong>Community-Betrieb ist aktiv, aber Impressum oder Datenschutzerklärung fehlt.</strong></p></div>
+				<?php endif; ?>
 				<?php submit_button(); ?>
 			</form>
 			<h2>Betriebe</h2>

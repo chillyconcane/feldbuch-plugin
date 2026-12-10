@@ -139,3 +139,11 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-filter>.fb-accbody small,.fb-filter summary small{font-weight:400;color:var(--mut)}
 .fb-quick{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
 .fb-quick .fb-btn{margin-top:0;padding:8px 14px;font-size:.92rem}
+
+.fb-table tr.fb-void td{color:#8a8a7c;background:#f3f2ee}
+.fb-table tr.fb-void td small{color:#8a8a7c}
+.fb-table tfoot td{border-top:2px solid var(--line);font-weight:600;background:var(--g3)}
+.fb-legal{margin-top:24px;padding-top:12px;border-top:1px solid var(--line);font-size:.85rem;color:var(--mut)}
+.fb-legal a{color:var(--mut)}
+.fb-legal details{margin-top:6px}
+.fb-legal summary{cursor:pointer}

@@ -96,7 +96,7 @@ class Feldbuch_Planning {
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT e.field_id, f.name AS field_name, f.area_ha, YEAR(e.entry_date) AS y, e.crop, e.unit, e.amount_per_ha, e.total_amount, e.treated_area_ha FROM '
-				. Feldbuch_DB::t( 'entry' ) . ' e JOIN ' . Feldbuch_DB::t( 'field' ) . " f ON f.id=e.field_id WHERE e.farm_id=%d AND e.type='ernte' ORDER BY e.entry_date",
+				. Feldbuch_DB::t( 'entry' ) . ' e JOIN ' . Feldbuch_DB::t( 'field' ) . " f ON f.id=e.field_id WHERE e.farm_id=%d AND e.type='ernte' AND e.voided_at IS NULL ORDER BY e.entry_date",
 				(int) $req['id']
 			)
 		);

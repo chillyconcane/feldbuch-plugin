@@ -4,7 +4,7 @@
 	if (!C || !root) return;
 	L.Icon.Default.imagePath = C.leafletImgs;
 
-	var state = { farms: [], farm: null, fields: [], entries: [], devices: [], plans: [], idents: [], yields: [], settings: { region: '', country: 'AT', regions: [] }, planFrom: new Date().getFullYear() - 1, ertFrom: new Date().getFullYear() - 2, selPlan: null, tab: 'eintraege', sel: null, selDev: null };
+	var state = { farms: [], farm: null, fields: [], entries: [], devices: [], plans: [], idents: [], yields: [], settings: { region: '', country: 'AT', regions: [] }, planFrom: new Date().getFullYear() - 1, ertFrom: new Date().getFullYear() - 2, selPlan: null, tab: 'eintraege', sel: null, selDev: null, nYear: new Date().getFullYear(), corr: null };
 	var map, drawn, fieldLayer, tmpGeo = null;
 
 	var TYPES = { pflanzenschutz: 'Pflanzenschutz', pflanzenstaerkung: 'Pflanzenstärkung/Biologika', duengung: 'Düngung', bewaesserung: 'Bewässerung', bodenbearbeitung: 'Bodenbearbeitung', beikraut: 'Beikrautregulierung', aussaat: 'Aussaat', pflanzung: 'Pflanzung', schnitt: 'Schnitt/Laubarbeit', mahd: 'Mahd/Mulchen', beweidung: 'Beweidung', rodung: 'Rodung/Entnahme', bodenprobe: 'Bodenprobe/Analyse', kontrolle: 'Kontrolle/Monitoring', ernte: 'Ernte', sonstiges: 'Sonstiges' };
@@ -26,6 +26,14 @@
 		ernte: { prod: 'Erntegut', units: ['dt/ha', 't/ha', 'kg/ha', 'hl/ha'], reason: 'Qualität / Bemerkung', dev: 'vollernter' },
 		sonstiges: { prod: 'Bezeichnung', units: ['kg/ha', 'l/ha'], reason: 'Bemerkung' }
 	};
+	var APPTYPES = { spritzen: 'Spritzen', spruehen: 'Sprühen / Nebeln', streuen: 'Streuen', giessen: 'Gießen / Angießen', beizen: 'Beizen', sonstige: 'Sonstige' };
+	/* Vorschlag für den EPPO-Code aus der Kultur (immer prüfen; Codes nachschlagen: gd.eppo.int) */
+	var EPPO = { weizen: 'TRZAX', gerste: 'HORVX', roggen: 'SECCE', hafer: 'AVESA', triticale: 'TTLSP', mais: 'ZEAMX', raps: 'BRSNN', kartoffel: 'SOLTU', erdapfel: 'SOLTU', 'zuckerrübe': 'BEAVA', zuckerrube: 'BEAVA', soja: 'GLXMA', sonnenblume: 'HELAN', wein: 'VITVI', rebe: 'VITVI', trauben: 'VITVI', apfel: 'MABSD', birne: 'PYUCO', erdbeere: 'FRAAN', hopfen: 'HUMLU', tomate: 'LYPES', karotte: 'DAUCS', 'möhre': 'DAUCS', zwiebel: 'ALLCE', salat: 'LACSA', 'kürbis': 'CUUPE', ackerbohne: 'VICFX', erbse: 'PIBSX', kohl: 'BRSOL', marille: 'PRNAR', aprikose: 'PRNAR', pfirsich: 'PRNPS', zwetschke: 'PRNDO', pflaume: 'PRNDO', kirsche: 'PRNAV' };
+	function eppoFor(crop) {
+		var c = String(crop || '').toLowerCase();
+		for (var k in EPPO) { if (c.indexOf(k) >= 0) return EPPO[k]; }
+		return '';
+	}
 	var DKINDS = { traktor: 'Traktor / Geräteträger', hacke: 'Hacke', striegel: 'Striegel', fraese: 'Fräse / Kreiselegge', bodenbearbeitung: 'Pflug / Grubber / Egge', spritze: 'Spritze / Sprühgerät', streuer: 'Streuer', mulcher: 'Mulcher', maehwerk: 'Mähwerk', saemaschine: 'Sämaschine / Pflanzmaschine', entlauber: 'Entlauber / Laub- / Ausdünngerät', vollernter: 'Vollernter', bewaesserung: 'Bewässerung', sonstiges: 'Sonstiges' };
 	var COUNTRIES = { AT: 'Österreich', DE: 'Deutschland', CH: 'Schweiz', LI: 'Liechtenstein', IT: 'Italien', SI: 'Slowenien', HU: 'Ungarn', CZ: 'Tschechien', SK: 'Slowakei', HR: 'Kroatien', FR: 'Frankreich', ES: 'Spanien', PL: 'Polen', RO: 'Rumänien', BG: 'Bulgarien', GR: 'Griechenland', PT: 'Portugal' };
 	var ORGANIC = { konv: 'konventionell', umstellung: 'in Umstellung', bio: 'Bio' };
@@ -88,6 +96,7 @@
 			flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
 			eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
 			geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>',
+			stickstoff: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>',
 			export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
 			planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
 			ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
@@ -95,11 +104,11 @@
 		};
 		function svg(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICO[k] + '</svg>'; }
 		root.innerHTML = '<div class="fb-head"><div class="fb-logo"><img src="' + esc(FELDBUCH.icon || '') + '" alt="agridoc"></div><div><small>agridoc</small>' + farmSel + '</div></div><div class="fb-shell"><div class="fb-tabs">' +
-			['eintraege:Einträge', 'planung:Planung', 'flaechen:Flächen', 'ertraege:Erträge', 'geraete:Geräte', 'export:Export (PDF)', 'betrieb:Betrieb'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
-			'</div><div class="fb-main"><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div></div></div>';
+			['eintraege:Einträge', 'planung:Planung', 'flaechen:Flächen', 'ertraege:Erträge', 'stickstoff:Stickstoff', 'geraete:Geräte', 'export:Export', 'betrieb:Betrieb'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
+			'</div><div class="fb-main"><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div></div></div>' + legalHtml();
 		root.querySelectorAll('.fb-tabs button').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
 		var fs = $('#fb-farm'); if (fs) fs.onchange = function () { state.farm = state.farms.filter(function (f) { return f.id == fs.value; })[0]; load(); };
-		({ flaechen: viewFields, eintraege: viewEntries, planung: viewPlan, ertraege: viewYields, geraete: viewDevices, export: viewExport, betrieb: viewFarm })[state.tab]();
+		({ flaechen: viewFields, eintraege: viewEntries, planung: viewPlan, ertraege: viewYields, stickstoff: viewNitrogen, geraete: viewDevices, export: viewExport, betrieb: viewFarm })[state.tab]();
 	}
 
 	/* ---------- Flächen ---------- */
@@ -275,11 +284,15 @@
 	/* ---------- Einträge ---------- */
 	function viewEntries() {
 		var w = canWrite();
-		var form = w ? '<details class="fb-acc" id="e-new"' + (state.entries.length ? '' : ' open') + '><summary>+ Neuer Eintrag</summary><div class="fb-accbody fb-eform">' +
+		state.corr = null;
+		var form = w ? '<details class="fb-acc" id="e-new"' + (state.entries.length ? '' : ' open') + '><summary>+ Neuer Eintrag</summary><div id="e-corr" class="fb-msg" style="display:none;grid-column:1/-1;margin-top:14px"></div><div class="fb-accbody fb-eform">' +
 			'<div class="fb-ecol"><div class="fb-grid2"><div><label>Tätigkeit</label><select id="e-type">' + opt(TYPES) + '</select></div><div><label>Datum</label><input type="date" id="e-date" value="' + today() + '"></div></div>' +
 			'<label>Flächen</label><div class="fb-checks">' + (state.fields.map(function (f) { return '<label><input type="checkbox" class="e-f" value="' + f.id + '"' + (state.fields.length === 1 ? ' checked' : '') + '> ' + esc(f.name) + ' (' + fmtNum(f.area_ha, 2) + ' ha)</label>'; }).join('') || '<small>Zuerst Flächen anlegen.</small>') + '</div>' +
 			'</div><div class="fb-ecol"><div id="e-ps"><div id="e-assist" class="fb-assist"></div><label id="e-prodlbl">Mittel / Produkt</label><input id="e-product" list="e-prodlist"><datalist id="e-prodlist">' + knownProducts() + '</datalist>' +
-			'<div id="e-pshint" class="fb-ahint"></div><div class="fb-grid2" id="e-psx"><div><label>Zulassungsnr.</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div></div>' +
+			'<div id="e-pshint" class="fb-ahint"></div><div class="fb-grid2" id="e-psx"><div><label id="e-reglbl">Zulassungsnr. *</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div>' +
+			'<div id="e-psx2"><div class="fb-grid2"><div><label>EPPO-Code der Kultur *</label><input id="e-eppo" maxlength="10" style="text-transform:uppercase"></div><div><label>Art der Anwendung</label><select id="e-apptype">' + opt(APPTYPES) + '</select></div></div>' +
+			'<div class="fb-grid2"><div><label>BBCH-Stadium</label><input id="e-bbch" inputmode="numeric" maxlength="3"></div><div><label>Uhrzeit</label><input type="time" id="e-time"></div></div>' +
+			'<div class="fb-ahint">Pflicht seit 1.1.2026: Zulassungsnummer und EPPO-Code. BBCH-Stadium und Uhrzeit nur, wenn das Mittel dafür Einschränkungen hat (z. B. Bienenschutz). Der EPPO-Code wird aus der Kultur vorgeschlagen, bitte prüfen (<a href="https://gd.eppo.int" target="_blank" rel="noopener">gd.eppo.int</a>). Die Lage der Fläche wird automatisch gespeichert.</div></div></div>' +
 			'<div class="fb-grid2 fb-mid"><div id="e-amtbox"><label>Menge</label><input id="e-amt" inputmode="decimal"><label>Einheit</label><select id="e-unit"></select></div>' +
 			'<div id="e-devbox"><label>Gerät (optional)</label><select id="e-dev"><option value="">kein Gerät</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + '<option value="__new">Neues Gerät anlegen …</option></select>' +
 			'<div id="e-dev2box" style="display:none"><label>Verbunden mit (z. B. Traktor)</label><select id="e-dev2"></select></div>' +
@@ -298,6 +311,7 @@
 			$('#e-ps').style.display = c.prod ? '' : 'none';
 			if (c.prod) $('#e-prodlbl').textContent = c.prod;
 			$('#e-psx').style.display = c.ps ? '' : 'none';
+			$('#e-psx2').style.display = c.ps ? '' : 'none';
 			$('#e-amtbox').style.display = c.units && c.units.length ? '' : 'none';
 			$('#e-unit').innerHTML = (c.units || []).map(function (u) { return '<option>' + esc(u) + '</option>'; }).join('');
 			$('#e-reasonlbl').textContent = c.reason || 'Bemerkung';
@@ -320,7 +334,16 @@
 			if (c.value === (c.dataset.sug || '')) c.value = '';
 			c.dataset.sug = pc; c.placeholder = pc ? 'Plan ' + y + ': ' + pc : '';
 			if (pc && !c.value) c.value = pc;
+			eppoSuggest();
 		};
+		var eppoSuggest = function () {
+			var el = $('#e-eppo'); if (!el) return;
+			var crop = $('#e-crop').value;
+			if (!crop) { var first = root.querySelector('.e-f:checked'); var fl = first && state.fields.filter(function (f) { return String(f.id) === first.value; })[0]; crop = fl ? fl.crop : ''; }
+			var code = eppoFor(crop);
+			if (el.value === '' || el.value === (el.dataset.auto || '')) { el.value = code; el.dataset.auto = code; }
+		};
+		$('#e-crop').oninput = eppoSuggest;
 		root.querySelectorAll('.e-f').forEach(function (b) { b.onchange = sug; });
 		$('#e-date').onchange = sug;
 		sug();
@@ -379,18 +402,60 @@
 		$('#ef-reset').onclick = function () { EF = { from: '', to: '', field: '', type: '', dev: '', crop: '', q: '', sort: 'date', dir: 'desc' }; bindEfilter(); entryRows(); };
 		$('#ef-pdf').onclick = function () { openPdf({ from: EF.from, to: EF.to, field_id: EF.field, type: EF.type, device_id: EF.dev, crop: EF.crop, q: EF.q }); };
 	}
-	function openPdf(p) {
+	function openPdf(p, sub) {
 		var q = Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k] || ''); });
 		q.push('_wpnonce=' + encodeURIComponent(C.nonce));
-		window.open(C.rest + '/farms/' + state.farm.id + '/pdf?' + q.join('&'), '_blank');
+		window.open(C.rest + '/farms/' + state.farm.id + '/' + (sub || 'pdf') + '?' + q.join('&'), '_blank');
 	}
 	function entryRows() {
 		var list = efFiltered(), tb = $('#e-rows'); if (!tb) return;
+		var byId = {}, newer = {};
+		state.entries.forEach(function (x) { byId[x.id] = x; if (x.corrects_id) newer[x.corrects_id] = x; });
+		var w = canWrite(), own = state.farm.role === 'owner';
+		var btn = 'style="margin:3px 4px 0 0;padding:5px 10px;font-size:.85rem"';
 		tb.innerHTML = list.map(function (e) {
-			return '<tr><td>' + fmtDate(e.entry_date) + (e.created_at ? '<br><small>' + esc(String(e.created_at).slice(11, 16)) + ' Uhr</small>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + '</td><td>' + esc(e.product) + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.device2_name ? ' + ' + esc(e.device2_name) : '') + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + (state.farm.role === 'owner' ? '<button class="fb-btn del" data-id="' + e.id + '">×</button>' : '') + '</td></tr>';
+			var voided = !!e.voided_at, meta = [];
+			if (e.eppo_code) meta.push('EPPO ' + e.eppo_code);
+			if (e.bbch) meta.push('BBCH ' + e.bbch);
+			if (e.entry_time) meta.push(e.entry_time + ' Uhr');
+			if (e.app_type) meta.push(APPTYPES[e.app_type] || e.app_type);
+			var state_ = '';
+			if (voided) {
+				var nw = newer[e.id];
+				state_ = '<br>' + chip(e.superseded_by ? 'berichtigt' : 'storniert', 'warn') + '<small> ' + fmtDate(String(e.voided_at).slice(0, 10)) + (e.voided_by ? ' · ' + esc(e.voided_by) : '') + (e.superseded_by ? ' · ersetzt durch ' + (nw ? 'Eintrag vom ' + fmtDate(nw.entry_date) : 'neueren Eintrag') : '') + '</small>';
+			}
+			if (e.corrects_id) { var old = byId[e.corrects_id]; state_ += '<br><small>Berichtigung zu ' + (old ? 'Eintrag vom ' + fmtDate(old.entry_date) : 'früherem Eintrag') + '</small>'; }
+			var b = '';
+			if (w && !e.superseded_by) b += '<button class="fb-btn sec e-corr" ' + btn + ' data-id="' + e.id + '">' + (voided ? 'Berichtigung hinzufügen' : 'Berichtigen') + '</button>';
+			if (own && !voided) b += '<button class="fb-btn del e-void" ' + btn + ' data-id="' + e.id + '">Löschen</button>';
+			if (own && voided && !e.superseded_by) b += '<button class="fb-btn sec e-unvoid" ' + btn + ' data-id="' + e.id + '">Entlöschen</button>';
+			return '<tr' + (voided ? ' class="fb-void"' : '') + '><td>' + fmtDate(e.entry_date) + (e.created_at ? '<br><small>' + esc(String(e.created_at).slice(11, 16)) + ' Uhr</small>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + state_ + '</td><td>' + esc(e.product) + (e.reg_nr ? ' <small>(' + esc(e.reg_nr) + ')</small>' : '') + (meta.length ? '<br><small>' + esc(meta.join(' · ')) + '</small>' : '') + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.device2_name ? ' + ' + esc(e.device2_name) : '') + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + b + '</td></tr>';
 		}).join('') || '<tr><td colspan="5">' + (state.entries.length ? 'Keine Einträge für diese Filter.' : 'Noch keine Einträge.') + '</td></tr>';
 		var c = $('#ef-count'); if (c) c.textContent = '· ' + list.length + (list.length === state.entries.length ? '' : ' von ' + state.entries.length) + ' Einträge';
-		tb.querySelectorAll('.fb-btn.del').forEach(function (b) { b.onclick = function () { if (confirm('Eintrag löschen?')) api('/farms/' + state.farm.id + '/entries/' + b.dataset.id, { method: 'DELETE' }).then(load); }; });
+		var find = function (b) { return state.entries.filter(function (x) { return String(x.id) === b.dataset.id; })[0]; };
+		tb.querySelectorAll('.e-void').forEach(function (b) { b.onclick = function () { if (confirm('Eintrag ausgrauen? Er wird nicht gelöscht, bleibt sichtbar und kann mit „Entlöschen“ wieder eingeblendet werden.')) api('/farms/' + state.farm.id + '/entries/' + b.dataset.id + '/void', { method: 'POST' }).then(load).catch(function (e) { msg(e.message, true); }); }; });
+		tb.querySelectorAll('.e-unvoid').forEach(function (b) { b.onclick = function () { api('/farms/' + state.farm.id + '/entries/' + b.dataset.id + '/unvoid', { method: 'POST' }).then(load).catch(function (e) { msg(e.message, true); }); }; });
+		tb.querySelectorAll('.e-corr').forEach(function (b) { b.onclick = function () { startCorrection(find(b)); }; });
+	}
+
+	/* Berichtigung: Formular mit den Werten des alten Eintrags vorbefüllen. Der alte Eintrag wird nach dem Speichern automatisch ausgegraut. */
+	function startCorrection(e) {
+		if (!e || !$('#e-new')) return;
+		$('#e-new').open = true;
+		var typ = $('#e-type'); typ.value = e.type; typ.onchange();
+		$('#e-date').value = e.entry_date;
+		root.querySelectorAll('.e-f').forEach(function (c) { c.checked = +c.value === e.field_id; });
+		var set = function (id, v) { var el = $('#' + id); if (el) el.value = v == null ? '' : v; };
+		set('e-product', e.product); set('e-reg', e.reg_nr); set('e-wait', e.waiting_days);
+		if ($('#e-amtbox').style.display !== 'none') { set('e-amt', e.amount_per_ha); if (e.unit) set('e-unit', e.unit); }
+		set('e-crop', e.crop); set('e-reason', e.reason); set('e-op', e.operator); set('e-wx', e.weather); set('e-notes', e.notes); set('e-hours', e.hours);
+		set('e-eppo', e.eppo_code); set('e-bbch', e.bbch); set('e-time', e.entry_time); if (e.app_type) set('e-apptype', e.app_type);
+		if (e.device_id) { set('e-dev', String(e.device_id)); $('#e-dev').onchange(); if (e.device2_id) set('e-dev2', String(e.device2_id)); }
+		state.corr = e;
+		var bn = $('#e-corr');
+		bn.style.display = ''; bn.innerHTML = 'Berichtigung zu Eintrag vom ' + esc(fmtDate(e.entry_date)) + ' (' + esc(e.field_name) + (e.product ? ', ' + esc(e.product) : '') + '). Nach dem Speichern wird der alte Eintrag ausgegraut. <a href="#" id="e-corr-x">Abbrechen</a>';
+		$('#e-corr-x').onclick = function (ev) { ev.preventDefault(); state.corr = null; bn.style.display = 'none'; };
+		$('#e-new').scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
 
 	/* ---------- Assistenten im Eintragsformular (erweiterbar: weitere Einträge in ASSISTANTS) ---------- */
@@ -554,10 +619,12 @@
 		var ids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; });
 		var body = { type: $('#e-type').value, entry_date: $('#e-date').value, field_ids: ids, product: $('#e-product').value, reg_nr: $('#e-reg').value, waiting_days: $('#e-wait').value, unit: $('#e-amtbox').style.display === 'none' ? '' : $('#e-unit').value, amount_per_ha: $('#e-amtbox').style.display === 'none' ? '' : $('#e-amt').value, crop: $('#e-crop').value, reason: $('#e-reason').value, operator: $('#e-op').value, weather: $('#e-wx').value, notes: $('#e-notes').value };
 		if (!body.crop) delete body.crop;
+		if ($('#e-psx2').style.display !== 'none') { body.eppo_code = $('#e-eppo').value; body.bbch = $('#e-bbch').value; body.entry_time = $('#e-time').value; body.app_type = $('#e-apptype').value; }
+		if (state.corr) body.corrects_id = state.corr.id;
 		var dv = $('#e-dev').value;
 		if (dv === '__new') { body.device_name = $('#e-devname').value; body.device_kind = $('#e-devkind').value; } else if (dv) { body.device_id = +dv; if ($('#e-dev2')) body.device2_id = +($('#e-dev2').value || 0); }
 		body.hours = $('#e-hours').value;
-		api('/farms/' + state.farm.id + '/entries', { method: 'POST', body: body }).then(function (r) { load(); setTimeout(function () { msg(r.created + ' Eintrag/Einträge gespeichert.' + (r.warnings && r.warnings.length ? ' Hinweis: ' + r.warnings.join(' ') : ''), !!(r.warnings && r.warnings.length)); }, 400); }).catch(function (e) { msg(e.message, true); });
+		api('/farms/' + state.farm.id + '/entries', { method: 'POST', body: body }).then(function (r) { state.corr = null; load(); setTimeout(function () { msg(r.created + ' Eintrag/Einträge gespeichert.' + (r.warnings && r.warnings.length ? ' Hinweis: ' + r.warnings.join(' ') : ''), !!(r.warnings && r.warnings.length)); }, 400); }).catch(function (e) { msg(e.message, true); });
 	}
 
 	/* ---------- Planung ---------- */
@@ -721,6 +788,57 @@
 		if (ms) ms.onclick = function () { api('/farms/' + state.farm.id + '/devices/' + d.id + '/maintenance', { method: 'POST', body: { maint_date: $('#m-date').value, description: $('#m-text').value } }).then(load).catch(function (e) { msg(e.message, true); }); };
 	}
 
+	/* ---------- Stickstoff-Jahresrechnung ---------- */
+	function viewNitrogen() {
+		var y = state.nYear, w = canWrite();
+		$('#fb-body').innerHTML = '<p>Stickstoff wird berechnet …</p>';
+		api('/farms/' + state.farm.id + '/nbalance?year=' + y).then(function (d) {
+			var now = new Date(), due = new Date(y + 1, 0, 31, 23, 59), flag = '';
+			if (!d.farm.saved_at) flag = now > due ? chip('Frist abgelaufen, noch nicht gespeichert', 'bad') : (now > new Date(y, 10, 30) ? chip('bald fällig, noch nicht gespeichert', 'warn') : '');
+			else flag = chip('gespeichert ' + fmtDate(String(d.farm.saved_at).slice(0, 10)), 'good');
+			var rows = d.fields.map(function (f) {
+				return '<tr data-f="' + f.field_id + '" data-ha="' + f.area_ha + '" data-app="' + f.applied_n + '"><td>' + esc(f.name) + (f.crop ? '<br><small>' + esc(f.crop) + '</small>' : '') + '</td><td>' + fmtNum(f.area_ha, 2) + '</td><td><input class="n-need" inputmode="decimal" style="width:90px" value="' + (f.need_ha == null ? '' : esc(String(f.need_ha).replace('.', ','))) + '"' + (w ? '' : ' disabled') + '></td><td class="n-tot"></td><td>' + fmtNum(f.applied_n, 1) + '</td><td class="n-dif"></td></tr>';
+			}).join('') || '<tr><td colspan="6">Noch keine Flächen.</td></tr>';
+			var v = function (x) { return x == null ? '' : esc(String(x).replace('.', ',')); };
+			$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-base"><button type="button" id="n-prev">‹ ' + (y - 1) + '</button><button type="button" id="n-next">' + (y + 1) + ' ›</button></div><strong>Stickstoff ' + y + '</strong> ' + flag + '</div>' +
+				'<p class="fb-ahint">Hilfe für die Düngeaufzeichnung nach Nitrat-Aktionsprogramm (NAPV): Gegenüberstellung von Stickstoffbedarf und ausgebrachtem Stickstoff. Abschluss bis 31. Jänner ' + (y + 1) + ', Aufbewahrung mindestens 7 Jahre. Richtwerte für den Bedarf je Kultur: NAPV bzw. Düngerrechner der Landwirtschaftskammer. Ausgebracht wird aus den Düngungs-Einträgen mit Einheit „kg N/ha“ berechnet (ohne stornierte). Keine Rechtsberatung.</p>' +
+				(d.skipped ? '<div class="fb-msg err">' + d.skipped + ' Düngung(en) dieses Jahres haben eine andere Einheit als „kg N/ha“ und sind nicht berücksichtigt.</div>' : '') +
+				'<div style="overflow:auto"><table class="fb-table"><thead><tr><th>Fläche</th><th>ha</th><th>Bedarf kg N/ha</th><th>Bedarf kg N</th><th>Ausgebracht kg N</th><th>Differenz kg N</th></tr></thead><tbody>' + rows + '</tbody><tfoot><tr><td><strong>Summe</strong></td><td id="n-sha"></td><td></td><td id="n-sneed"></td><td id="n-sapp"></td><td id="n-sdif"></td></tr></tfoot></table></div>' +
+				'<div class="fb-row"><div class="fb-col" style="max-width:640px"><strong>Wirtschaftsdünger im Betrieb (kg N)</strong>' +
+				'<div class="fb-grid3"><div><label>Anfall aus Tierhaltung</label><input id="n-animal" inputmode="decimal" value="' + v(d.farm.animal_n) + '"' + (w ? '' : ' disabled') + '></div><div><label>Abgegeben</label><input id="n-given" inputmode="decimal" value="' + v(d.farm.given_n) + '"' + (w ? '' : ' disabled') + '></div><div><label>Übernommen</label><input id="n-taken" inputmode="decimal" value="' + v(d.farm.taken_n) + '"' + (w ? '' : ' disabled') + '></div></div>' +
+				'<label>Bemerkung</label><textarea id="n-notes" rows="2"' + (w ? '' : ' disabled') + '>' + esc(d.farm.notes) + '</textarea>' +
+				'<div class="fb-quick">' + (w ? '<button class="fb-btn" id="n-save">Speichern</button>' : '') + '<button class="fb-btn sec" id="n-pdf">Als PDF</button></div></div></div>';
+			var num = function (t) { var x = parseFloat(String(t).replace(',', '.')); return isNaN(x) ? null : x; };
+			var calc = function () {
+				var sh = 0, sn = 0, sa = 0;
+				root.querySelectorAll('#fb-body tbody tr[data-f]').forEach(function (tr) {
+					var ha = +tr.dataset.ha, app = +tr.dataset.app, nd = num(tr.querySelector('.n-need').value), tot = nd == null ? null : nd * ha;
+					tr.querySelector('.n-tot').textContent = tot == null ? '' : fmtNum(tot, 1);
+					tr.querySelector('.n-dif').textContent = tot == null ? '' : fmtNum(app - tot, 1);
+					sh += ha; sa += app; sn += tot || 0;
+				});
+				$('#n-sha').textContent = fmtNum(sh, 2); $('#n-sneed').textContent = fmtNum(sn, 1); $('#n-sapp').textContent = fmtNum(sa, 1); $('#n-sdif').textContent = fmtNum(sa - sn, 1);
+			};
+			root.querySelectorAll('.n-need').forEach(function (i) { i.oninput = calc; });
+			calc();
+			$('#n-prev').onclick = function () { state.nYear--; viewNitrogen(); };
+			$('#n-next').onclick = function () { state.nYear++; viewNitrogen(); };
+			$('#n-pdf').onclick = function () { openPdf({ year: y }, 'nbalance/pdf'); };
+			if (w) $('#n-save').onclick = function () {
+				var needs = Array.prototype.map.call(root.querySelectorAll('#fb-body tbody tr[data-f]'), function (tr) { return { field_id: +tr.dataset.f, need_ha: tr.querySelector('.n-need').value }; });
+				api('/farms/' + state.farm.id + '/nbalance', { method: 'POST', body: { year: y, animal_n: $('#n-animal').value, given_n: $('#n-given').value, taken_n: $('#n-taken').value, notes: $('#n-notes').value, needs: needs } })
+					.then(function () { viewNitrogen(); setTimeout(function () { msg('Stickstoff-Rechnung ' + y + ' gespeichert.'); }, 300); }).catch(function (e) { msg(e.message, true); });
+			};
+		}).catch(function (e) { $('#fb-body').innerHTML = '<p>' + esc(e.message) + '</p>'; });
+	}
+
+	function legalHtml() {
+		var L = C.legal || {}, links = [];
+		if (L.imprint) links.push('<a href="' + esc(L.imprint) + '" target="_blank" rel="noopener">Impressum</a>');
+		if (L.privacy) links.push('<a href="' + esc(L.privacy) + '" target="_blank" rel="noopener">Datenschutz</a>');
+		return '<div class="fb-legal">' + links.join(' · ') + '<details><summary>Hinweise zu Datenschutz und Aufbewahrung</summary><p>Beim Laden der Karte überträgt dein Browser deine IP-Adresse an die Kartenanbieter (Esri, basemap.at, OpenStreetMap, BEV). Die Ortssuche sendet den Suchtext an Nominatim (OpenStreetMap). Das Pflanzenschutzmittel-Register des BAES wird vom Server abgefragt, ohne Betriebsdaten. Fotos von Etiketten werden nur im Browser gelesen. Deine Einträge sind nur für Mitglieder deines Betriebs sichtbar.</p><p>Aufbewahrung: Einträge werden nie gelöscht, „Löschen“ graut sie nur aus. Pflanzenschutz-Aufzeichnungen mindestens 3 Jahre, Düngeaufzeichnungen (Nitrat-Aktionsprogramm) mindestens 7 Jahre. Allgemeiner Hinweis, kein Rechtstext.</p></details></div>';
+	}
+
 	/* ---------- Export ---------- */
 	function viewExport() {
 		var y = new Date().getFullYear();
@@ -732,7 +850,8 @@
 			'<label>Gerät</label><select id="x-dev"><option value="">alle</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + '</select>' +
 			'<label>Kultur</label><select id="x-crop"><option value="">alle</option>' + Object.keys(crops).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select>' +
 			'<label>Suche (Mittel, Bemerkung)</label><input id="x-q">' +
-			'<p id="x-count" class="fb-ahint"></p><button class="fb-btn" id="x-go">PDF erstellen</button></div>';
+			'<p id="x-count" class="fb-ahint"></p><div class="fb-quick"><button class="fb-btn" id="x-go">PDF erstellen</button><button class="fb-btn sec" id="x-csv">CSV (Excel)</button><button class="fb-btn sec" id="x-json">JSON (maschinenlesbar)</button></div>' +
+			'<p class="fb-ahint">CSV und JSON enthalten alle Angaben je Eintrag (auch EPPO-Code, BBCH, Uhrzeit, Lage der Fläche, Berichtigungen). Stornierte und berichtigte Einträge sind mit Status gekennzeichnet. Aufbewahrung: Pflanzenschutz mindestens 3 Jahre, Düngung (Nitrat-Aktionsprogramm) 7 Jahre. Einträge werden nie gelöscht.</p></div>';
 		var cnt = function () {
 			var t = $('#x-type').value, n = state.entries.filter(function (e) {
 				var q = $('#x-q').value.toLowerCase();
@@ -742,7 +861,7 @@
 					(!$('#x-dev').value || String(e.device_id) === $('#x-dev').value || String(e.device2_id) === $('#x-dev').value) && (!$('#x-crop').value || e.crop === $('#x-crop').value) &&
 					(!q || [e.product, e.reg_nr, e.notes, e.reason].join(' ').toLowerCase().indexOf(q) >= 0);
 			}).length;
-			$('#x-count').textContent = n + ' Einträge kommen ins PDF.';
+			$('#x-count').textContent = n + ' Einträge kommen in den Export.';
 		};
 		['x-from', 'x-to', 'x-field', 'x-type', 'x-dev', 'x-crop', 'x-q'].forEach(function (id) { $('#' + id).oninput = $('#' + id).onchange = cnt; });
 		root.querySelectorAll('[data-x]').forEach(function (b) {
@@ -755,8 +874,9 @@
 			};
 		});
 		cnt();
-		$('#x-go').onclick = function () {
-			openPdf({ from: $('#x-from').value, to: $('#x-to').value, field_id: $('#x-field').value, type: $('#x-type').value, device_id: $('#x-dev').value, crop: $('#x-crop').value, q: $('#x-q').value });
-		};
+		var xp = function () { return { from: $('#x-from').value, to: $('#x-to').value, field_id: $('#x-field').value, type: $('#x-type').value, device_id: $('#x-dev').value, crop: $('#x-crop').value, q: $('#x-q').value }; };
+		$('#x-go').onclick = function () { openPdf(xp()); };
+		$('#x-csv').onclick = function () { var p = xp(); p.format = 'csv'; openPdf(p, 'export'); };
+		$('#x-json').onclick = function () { var p = xp(); p.format = 'json'; openPdf(p, 'export'); };
 	}
 })();
