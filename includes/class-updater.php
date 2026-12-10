@@ -18,6 +18,8 @@ class Feldbuch_Updater {
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto' ), 10, 2 );
 		add_filter( 'plugins_api', array( __CLASS__, 'info' ), 10, 3 );
 		add_filter( 'upgrader_source_selection', array( __CLASS__, 'fix_folder' ), 10, 4 );
+		add_action( 'upgrader_process_complete', array( __CLASS__, 'done' ), 10, 2 );
+		add_action( 'admin_notices', array( __CLASS__, 'notice' ) );
 	}
 
 	/** "Erneut prüfen" in WordPress (force-check) vergisst auch den zwischengespeicherten Release. */
@@ -148,5 +150,32 @@ class Feldbuch_Updater {
 			return $target;
 		}
 		return new WP_Error( 'feldbuch_update', 'Plugin-Ordner konnte nicht umbenannt werden.' );
+	}
+
+	/** Merkt sich ein erfolgreiches Update, damit eine Meldung erscheint, auch wenn WordPress im Update-Fenster nichts mehr ausgibt. */
+	public static function done( $upgrader, $extra ) {
+		if ( empty( $extra['type'] ) || 'plugin' !== $extra['type'] || empty( $extra['action'] ) || 'update' !== $extra['action'] ) {
+			return;
+		}
+		$list = isset( $extra['plugins'] ) ? (array) $extra['plugins'] : ( isset( $extra['plugin'] ) ? array( $extra['plugin'] ) : array() );
+		if ( ! in_array( self::basename(), $list, true ) ) {
+			return;
+		}
+		$file = WP_PLUGIN_DIR . '/' . self::basename();
+		if ( ! function_exists( 'get_plugin_data' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		$d = file_exists( $file ) ? get_plugin_data( $file, false, false ) : array();
+		update_option( 'feldbuch_updated_notice', array( 'version' => $d['Version'] ?? '', 'time' => time() ), false );
+		delete_site_transient( self::TRANSIENT );
+	}
+
+	public static function notice() {
+		$n = get_option( 'feldbuch_updated_notice' );
+		if ( ! is_array( $n ) || ! current_user_can( 'update_plugins' ) ) {
+			return;
+		}
+		delete_option( 'feldbuch_updated_notice' );
+		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( 'Feldbuch wurde' . ( $n['version'] ? ' auf Version ' . $n['version'] : '' ) . ' aktualisiert.' ) . '</p></div>';
 	}
 }

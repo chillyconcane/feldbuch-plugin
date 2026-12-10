@@ -33,3 +33,7 @@ Betriebsdokumentation für die Landwirtschaft (DACH): Flächen (Schläge, Rieden
 
 ## Lizenz
 GPL-2.0-or-later. FPDF (lib/fpdf) siehe `lib/fpdf/license.txt`; Leaflet (BSD-2), Leaflet.draw (MIT), shpjs (MIT).
+
+## PSM-Assistent (Österreich)
+
+Im Formular „Neuer Eintrag" (Tätigkeit Pflanzenschutz) steht über „Mittel / Produkt" der Link „Assistent: zugelassenes Mittel finden". Er fragt das Pflanzenschutzmittel-Register des BAES live ab (Kultur, optional Schädling) und übernimmt Name, Zulassungsnummer und Wartefrist. Nichts wird dauerhaft importiert, Antworten werden nur kurz zwischengespeichert. Maßgeblich sind Etikett und Register. Ist die Fläche Bio/Umstellung, wird automatisch nach „Bio-Produkt laut BAES" gefiltert (abschaltbar).
