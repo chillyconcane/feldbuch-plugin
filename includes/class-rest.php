@@ -16,7 +16,9 @@ class Feldbuch_REST {
 	}
 
 	public static function routes() {
-		$farm = array( 'id' => array( 'validate_callback' => 'is_numeric' ) );
+		$farm = array( 'id' => array( 'validate_callback' => function ( $v ) {
+			return is_numeric( $v );
+		} ) );
 		$r    = function ( $path, $methods, $cb, $perm, $args = array() ) {
 			register_rest_route( self::NS, $path, array( 'methods' => $methods, 'callback' => $cb, 'permission_callback' => $perm, 'args' => $args ) );
 		};

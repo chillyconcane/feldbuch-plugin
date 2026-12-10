@@ -1,0 +1,100 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Aktualisierung aus GitHub-Releases (chillyconcane/feldbuch-plugin).
+ * Neue Version = GitHub-Release mit Tag, z. B. v0.3.2. Das Plugin erscheint dann unter Plugins als Update.
+ */
+class Feldbuch_Updater {
+
+	const REPO      = 'chillyconcane/feldbuch-plugin';
+	const TRANSIENT = 'feldbuch_latest_release';
+
+	public static function init() {
+		add_filter( 'pre_set_site_transient_update_plugins', array( __CLASS__, 'check' ) );
+		add_filter( 'plugins_api', array( __CLASS__, 'info' ), 10, 3 );
+		add_filter( 'upgrader_source_selection', array( __CLASS__, 'fix_folder' ), 10, 4 );
+	}
+
+	private static function basename() {
+		return plugin_basename( FELDBUCH_DIR . 'feldbuch.php' );
+	}
+
+	/** Neuestes Release (12 h zwischengespeichert), oder null. */
+	private static function latest() {
+		$rel = get_site_transient( self::TRANSIENT );
+		if ( false === $rel ) {
+			$res = wp_remote_get(
+				'https://api.github.com/repos/' . self::REPO . '/releases/latest',
+				array( 'timeout' => 10, 'headers' => array( 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'Feldbuch-Updater' ) )
+			);
+			$rel = array();
+			if ( ! is_wp_error( $res ) && 200 === wp_remote_retrieve_response_code( $res ) ) {
+				$j = json_decode( wp_remote_retrieve_body( $res ), true );
+				if ( is_array( $j ) && ! empty( $j['tag_name'] ) && ! empty( $j['zipball_url'] ) ) {
+					$rel = array(
+						'version' => ltrim( (string) $j['tag_name'], 'vV' ),
+						'zip'     => (string) $j['zipball_url'],
+						'url'     => (string) ( $j['html_url'] ?? '' ),
+						'notes'   => (string) ( $j['body'] ?? '' ),
+					);
+				}
+			}
+			set_site_transient( self::TRANSIENT, $rel, 12 * HOUR_IN_SECONDS );
+		}
+		return empty( $rel ) ? null : $rel;
+	}
+
+	public static function check( $transient ) {
+		if ( ! is_object( $transient ) ) {
+			return $transient;
+		}
+		$rel = self::latest();
+		if ( $rel && version_compare( $rel['version'], FELDBUCH_VERSION, '>' ) ) {
+			$transient->response[ self::basename() ] = (object) array(
+				'slug'        => 'feldbuch',
+				'plugin'      => self::basename(),
+				'new_version' => $rel['version'],
+				'url'         => $rel['url'],
+				'package'     => $rel['zip'],
+			);
+		}
+		return $transient;
+	}
+
+	public static function info( $result, $action, $args ) {
+		if ( 'plugin_information' !== $action || empty( $args->slug ) || 'feldbuch' !== $args->slug ) {
+			return $result;
+		}
+		$rel = self::latest();
+		if ( ! $rel ) {
+			return $result;
+		}
+		return (object) array(
+			'name'          => 'Feldbuch',
+			'slug'          => 'feldbuch',
+			'version'       => $rel['version'],
+			'homepage'      => 'https://github.com/' . self::REPO,
+			'download_link' => $rel['zip'],
+			'sections'      => array( 'changelog' => nl2br( esc_html( $rel['notes'] ) ) ),
+		);
+	}
+
+	/** GitHub-ZIPs enthalten einen Ordner "repo-hash"; er muss "feldbuch" heißen. */
+	public static function fix_folder( $source, $remote_source, $upgrader, $hook_extra ) {
+		if ( empty( $hook_extra['plugin'] ) || self::basename() !== $hook_extra['plugin'] ) {
+			return $source;
+		}
+		$target = trailingslashit( $remote_source ) . 'feldbuch/';
+		if ( trailingslashit( $source ) === $target ) {
+			return $source;
+		}
+		global $wp_filesystem;
+		if ( $wp_filesystem && $wp_filesystem->move( untrailingslashit( $source ), untrailingslashit( $target ), true ) ) {
+			return $target;
+		}
+		return new WP_Error( 'feldbuch_update', 'Plugin-Ordner konnte nicht umbenannt werden.' );
+	}
+}
