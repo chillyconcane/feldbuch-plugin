@@ -1,8 +1,8 @@
 /* Feldbuch – Design "modern, Erdtöne" */
-.fb-app{--g1:#2f5d3a;--g2:#4a7c3a;--g3:#e8efe1;--sand:#f6f1e7;--card:#fff;--ink:#1f2a22;--mut:#6b7a6e;--line:#e6e0d2;--amb:#d9a441;--r:14px;
+.fb-app{--g1:var(--wp--preset--color--forest,#2f5d3a);--g2:var(--wp--preset--color--leaf,#4a7c3a);--g3:var(--wp--preset--color--mist,#e8efe1);--sand:var(--wp--preset--color--sand,#f6f1e7);--sand2:var(--wp--preset--color--sand-deep,#efe8d8);--card:var(--wp--preset--color--white,#fff);--ink:var(--wp--preset--color--ink,#1f2a22);--mut:var(--wp--preset--color--muted,#6b7a6e);--line:var(--wp--preset--color--line,#e6e0d2);--amb:var(--wp--preset--color--accent,#d9a441);--inp:var(--wp--preset--color--sand,#fcfbf7);--r:14px;
 	font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);line-height:1.45;
 	width:auto!important;max-width:none!important;margin-left:calc(50% - 50vw)!important;margin-right:calc(50% - 50vw)!important;padding:20px clamp(12px,2vw,28px) 32px;box-sizing:border-box;
-	background:linear-gradient(180deg,var(--sand),#efe8d8);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+	background:linear-gradient(180deg,var(--sand),var(--sand2));border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 body:has(.fb-app){overflow-x:hidden}
 .fb-app *{box-sizing:border-box}
 
@@ -44,17 +44,17 @@ body:has(.fb-app){overflow-x:hidden}
 
 /* Formulare */
 .fb-app label{display:block;margin:12px 0 4px;font-size:.82rem;font-weight:600;color:var(--mut);letter-spacing:.02em;text-transform:uppercase}
-.fb-app input,.fb-app select,.fb-app textarea{width:100%;padding:11px 12px;font-size:1rem;font-family:inherit;color:var(--ink);background:#fcfbf7;border:1px solid var(--line);border-radius:10px;transition:border-color .15s,box-shadow .15s}
-.fb-app input:focus,.fb-app select:focus,.fb-app textarea:focus{outline:0;border-color:var(--g2);box-shadow:0 0 0 3px rgba(74,124,58,.18);background:#fff}
+.fb-app input,.fb-app select,.fb-app textarea{width:100%;padding:11px 12px;font-size:1rem;font-family:inherit;color:var(--ink);background:var(--inp);border:1px solid var(--line);border-radius:10px;transition:border-color .15s,box-shadow .15s}
+.fb-app input:focus,.fb-app select:focus,.fb-app textarea:focus{outline:0;border-color:var(--g2);box-shadow:0 0 0 3px rgba(74,124,58,.18);background:var(--card)}
 .fb-app .fb-btn{background:linear-gradient(135deg,var(--g2),var(--g1));color:#fff;border:0;padding:11px 20px;border-radius:10px;cursor:pointer;font-size:1rem;font-weight:600;margin-top:14px;box-shadow:0 3px 10px rgba(47,93,58,.3);transition:transform .1s,box-shadow .15s}
 .fb-app .fb-btn:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(47,93,58,.35)}
 .fb-app .fb-btn.sec{background:var(--g3);color:var(--g1);box-shadow:none}
-.fb-app .fb-btn.del{background:#fff;color:#a33;border:1px solid #e3b8b8;padding:4px 10px;margin:0;box-shadow:none}
+.fb-app .fb-btn.del{background:var(--card);color:#a33;border:1px solid #e3b8b8;padding:4px 10px;margin:0;box-shadow:none}
 .fb-app hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .fb-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .fb-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
 @media(max-width:600px){.fb-grid2,.fb-grid3{grid-template-columns:1fr}.fb-map{height:62vh;min-height:340px}}
-.fb-checks{max-height:170px;overflow:auto;border:1px solid var(--line);padding:8px;border-radius:10px;background:#fcfbf7}
+.fb-checks{max-height:170px;overflow:auto;border:1px solid var(--line);padding:8px;border-radius:10px;background:var(--inp)}
 .fb-checks label{display:flex;gap:10px;align-items:center;margin:2px 0;padding:6px 8px;border-radius:8px;text-transform:none;letter-spacing:0;font-size:.95rem;font-weight:500;color:var(--ink);cursor:pointer}
 .fb-checks label:hover{background:var(--g3)}
 .fb-checks input{width:auto}
@@ -81,7 +81,7 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-table{width:100%;border-collapse:separate;border-spacing:0;font-size:.92rem;background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;box-shadow:0 2px 10px rgba(60,50,20,.05)}
 .fb-table th{background:var(--g3);color:var(--g1);font-weight:700;font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;padding:11px 12px;text-align:left;position:sticky;top:0}
 .fb-table td{border-top:1px solid var(--line);padding:11px 12px;text-align:left;vertical-align:top}
-.fb-table tbody tr:hover td{background:#fbfaf5}
+.fb-table tbody tr:hover td{background:var(--inp)}
 .fb-table small{color:var(--mut)}
 .fb-chip{display:inline-block;font-size:.74rem;font-weight:600;padding:3px 9px;border-radius:999px;margin-left:6px}
 .fb-chip.bad{background:#fbe9e7;color:#8a2a1c}
@@ -90,7 +90,7 @@ body:has(.fb-app){overflow-x:hidden}
 
 .fb-chip.good{background:#e3f1de;color:#2f5d3a}
 .fb-plan th,.fb-plan td{vertical-align:top;min-width:130px}
-.fb-plan tbody th{background:#fbfaf5;color:var(--ink);text-transform:none;letter-spacing:0;font-size:.95rem;position:static;min-width:150px}
+.fb-plan tbody th{background:var(--inp);color:var(--ink);text-transform:none;letter-spacing:0;font-size:.95rem;position:static;min-width:150px}
 .fb-plan th.fb-cur{background:var(--g1);color:#fff}
 .fb-cell{cursor:pointer}
 .fb-cell:hover{background:var(--g3)}
