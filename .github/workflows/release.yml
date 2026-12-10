@@ -37,4 +37,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: |
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Feldbuch $VERSION" --generate-notes
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Feldbuch $VERSION" --generate-notes || gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Feldbuch $VERSION" --notes "Release $VERSION"
