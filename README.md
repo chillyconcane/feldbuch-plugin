@@ -1,0 +1,29 @@
+# Feldbuch – WordPress-Plugin
+
+Betriebsdokumentation für die Landwirtschaft (DACH): Flächen (Schläge, Rieden, Parzellen) per Satellitenkarte einzeichnen oder importieren, Arbeiten protokollieren (Pflanzenschutz, Düngung, Bodenbearbeitung, Aussaat, Ernte), Protokoll als PDF exportieren.
+
+## Installation
+1. Ordner `feldbuch` nach `wp-content/plugins/` kopieren (oder als ZIP hochladen), aktivieren.
+2. Einstellungen → Feldbuch: Betrieb anlegen, ggf. Community-Anmeldung erlauben.
+3. Auf einer Seite den Shortcode `[feldbuch]` einfügen. Nutzung nur für angemeldete Benutzer.
+
+## Betriebsarten (gleiches Modell)
+- **Eigene Installation:** Ein Betrieb, wenige Benutzer. Admin legt den Betrieb an.
+- **Community / zentral:** „Angemeldete Benutzer dürfen selbst einen Betrieb anlegen“ aktivieren. Daten sind strikt je Betrieb getrennt (Tabelle `farm_user`); jede REST-Abfrage prüft die Mitgliedschaft.
+- Rollen je Betrieb: `owner` (alles), `worker` (anlegen/erfassen), `viewer` (nur lesen).
+
+## Struktur
+- `includes/class-db.php` Tabellen: farm, farm_user, field, entry
+- `includes/class-rest.php` REST-API `/wp-json/feldbuch/v1/...`
+- `includes/class-geo.php` Geometrie-Prüfung und Flächenberechnung (serverseitig)
+- `includes/class-pdf.php` PDF-Export (FPDF, A4 quer)
+- `assets/app.js` Browser-App (Leaflet, Leaflet.draw, shpjs – lokal gebündelt, keine CDN-Aufrufe)
+
+## Wichtig vor Produktivbetrieb
+- **Kartenkacheln** kommen von Drittanbietern (Esri, basemap.at, OSM): Nutzungsbedingungen und Datenschutzerklärung prüfen (IP-Übertragung an den Kartenanbieter). Alternativ eigenen Tile-Dienst verwenden.
+- **Rechtliche Details** (Pflichtfelder je Land und Sparte, Aufbewahrungsfristen) in `analyse/ANFORDERUNGEN.md` – noch zu verifizieren.
+- Einträge können aktuell gelöscht werden; für Kontrollsicherheit wäre ein Änderungsprotokoll (Audit-Trail) sinnvoll.
+- Import: GeoJSON (WGS84) oder Shapefile-ZIP (mit .prj, wird umgerechnet). Max. 500 Flächen je Import.
+
+## Lizenz
+GPL-2.0-or-later. FPDF (lib/fpdf) siehe `lib/fpdf/license.txt`; Leaflet (BSD-2), Leaflet.draw (MIT), shpjs (MIT).

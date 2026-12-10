@@ -1,0 +1,37 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/** Shortcode [feldbuch]: lädt die Browser-App. Leaflet & Co. liegen lokal im Plugin (keine CDN-Zugriffe, DSGVO). */
+class Feldbuch_App {
+
+	public static function init() {
+		add_shortcode( 'feldbuch', array( __CLASS__, 'render' ) );
+	}
+
+	public static function render() {
+		if ( ! is_user_logged_in() ) {
+			return '<p>Bitte <a href="' . esc_url( wp_login_url( get_permalink() ) ) . '">anmelden</a>, um das Feldbuch zu nutzen.</p>';
+		}
+		$u = FELDBUCH_URL . 'assets/';
+		wp_enqueue_style( 'fb-leaflet', $u . 'vendor/leaflet/leaflet.css', array(), '1.9.4' );
+		wp_enqueue_style( 'fb-draw', $u . 'vendor/leaflet-draw/leaflet.draw.css', array( 'fb-leaflet' ), '1.0.4' );
+		wp_enqueue_style( 'fb-app', $u . 'app.css', array( 'fb-draw' ), FELDBUCH_VERSION );
+		wp_enqueue_script( 'fb-leaflet', $u . 'vendor/leaflet/leaflet.js', array(), '1.9.4', true );
+		wp_enqueue_script( 'fb-draw', $u . 'vendor/leaflet-draw/leaflet.draw.js', array( 'fb-leaflet' ), '1.0.4', true );
+		wp_enqueue_script( 'fb-shp', $u . 'vendor/shp/shp.min.js', array(), '6', true );
+		wp_enqueue_script( 'fb-app', $u . 'app.js', array( 'fb-draw', 'fb-shp' ), FELDBUCH_VERSION, true );
+		wp_localize_script(
+			'fb-app',
+			'FELDBUCH',
+			array(
+				'rest'        => esc_url_raw( rest_url( Feldbuch_REST::NS ) ),
+				'nonce'       => wp_create_nonce( 'wp_rest' ),
+				'canCreate'   => current_user_can( 'manage_options' ) || (bool) get_option( 'feldbuch_allow_signup', 0 ),
+				'leafletImgs' => $u . 'vendor/leaflet/images/',
+			)
+		);
+		return '<div id="feldbuch-app" class="fb-app"><p>Feldbuch wird geladen …</p></div>';
+	}
+}

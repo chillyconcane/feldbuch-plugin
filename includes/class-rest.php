@@ -1,0 +1,587 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class Feldbuch_REST {
+
+	const NS = 'feldbuch/v1';
+
+	const TYPES = array( 'pflanzenschutz', 'pflanzenstaerkung', 'duengung', 'bewaesserung', 'bodenbearbeitung', 'beikraut', 'aussaat', 'pflanzung', 'schnitt', 'mahd', 'beweidung', 'rodung', 'bodenprobe', 'kontrolle', 'ernte', 'sonstiges' );
+	const DEVICE_KINDS = array( 'traktor', 'hacke', 'striegel', 'fraese', 'bodenbearbeitung', 'spritze', 'streuer', 'mulcher', 'maehwerk', 'saemaschine', 'entlauber', 'vollernter', 'bewaesserung', 'sonstiges' );
+	const KINDS = array( 'schlag', 'ried', 'parzelle', 'grünland', 'sonstiges' );
+
+	public static function init() {
+		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
+	}
+
+	public static function routes() {
+		$farm = array( 'id' => array( 'validate_callback' => 'is_numeric' ) );
+		$r    = function ( $path, $methods, $cb, $perm, $args = array() ) {
+			register_rest_route( self::NS, $path, array( 'methods' => $methods, 'callback' => $cb, 'permission_callback' => $perm, 'args' => $args ) );
+		};
+
+		$r( '/farms', 'GET', array( __CLASS__, 'farms_list' ), array( __CLASS__, 'perm_login' ) );
+		$r( '/farms', 'POST', array( __CLASS__, 'farm_create' ), array( __CLASS__, 'perm_create_farm' ) );
+		$r( '/farms/(?P<id>\d+)/settings', 'GET', array( __CLASS__, 'settings_get' ), array( __CLASS__, 'perm_read' ), $farm );
+		$r( '/farms/(?P<id>\d+)/settings', 'POST', array( __CLASS__, 'settings_set' ), array( __CLASS__, 'perm_owner' ), $farm );
+		$r( '/farms/(?P<id>\d+)/members', 'POST', array( __CLASS__, 'member_add' ), array( __CLASS__, 'perm_owner' ), $farm );
+
+		$r( '/farms/(?P<id>\d+)/fields', 'GET', array( __CLASS__, 'fields_list' ), array( __CLASS__, 'perm_read' ), $farm );
+		$r( '/farms/(?P<id>\d+)/fields', 'POST', array( __CLASS__, 'field_create' ), array( __CLASS__, 'perm_write' ), $farm );
+		$r( '/farms/(?P<id>\d+)/fields/import', 'POST', array( __CLASS__, 'fields_import' ), array( __CLASS__, 'perm_write' ), $farm );
+		$r( '/farms/(?P<id>\d+)/fields/(?P<fid>\d+)', 'POST', array( __CLASS__, 'field_update' ), array( __CLASS__, 'perm_write' ), $farm );
+		$r( '/farms/(?P<id>\d+)/fields/(?P<fid>\d+)', 'DELETE', array( __CLASS__, 'field_delete' ), array( __CLASS__, 'perm_owner' ), $farm );
+
+		$r( '/farms/(?P<id>\d+)/entries', 'GET', array( __CLASS__, 'entries_list' ), array( __CLASS__, 'perm_read' ), $farm );
+		$r( '/farms/(?P<id>\d+)/entries', 'POST', array( __CLASS__, 'entries_create' ), array( __CLASS__, 'perm_write' ), $farm );
+		$r( '/farms/(?P<id>\d+)/entries/(?P<eid>\d+)', 'DELETE', array( __CLASS__, 'entry_delete' ), array( __CLASS__, 'perm_owner' ), $farm );
+
+		$r( '/farms/(?P<id>\d+)/devices', 'GET', array( __CLASS__, 'devices_list' ), array( __CLASS__, 'perm_read' ), $farm );
+		$r( '/farms/(?P<id>\d+)/devices', 'POST', array( __CLASS__, 'device_create' ), array( __CLASS__, 'perm_write' ), $farm );
+		$r( '/farms/(?P<id>\d+)/devices/(?P<did>\d+)', 'POST', array( __CLASS__, 'device_update' ), array( __CLASS__, 'perm_write' ), $farm );
+		$r( '/farms/(?P<id>\d+)/devices/(?P<did>\d+)', 'DELETE', array( __CLASS__, 'device_delete' ), array( __CLASS__, 'perm_owner' ), $farm );
+		$r( '/farms/(?P<id>\d+)/devices/(?P<did>\d+)/maintenance', 'POST', array( __CLASS__, 'maintenance_add' ), array( __CLASS__, 'perm_write' ), $farm );
+
+		$r( '/farms/(?P<id>\d+)/pdf', 'GET', array( __CLASS__, 'pdf' ), array( __CLASS__, 'perm_read' ), $farm );
+	}
+
+	/* ---------- Berechtigungen ---------- */
+
+	public static function perm_login() {
+		return is_user_logged_in();
+	}
+
+	public static function perm_create_farm() {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+		return current_user_can( 'manage_options' ) || (bool) get_option( 'feldbuch_allow_signup', 0 );
+	}
+
+	private static function role_for( $req ) {
+		if ( ! is_user_logged_in() ) {
+			return null;
+		}
+		return Feldbuch_DB::role( (int) $req['id'], get_current_user_id() );
+	}
+
+	public static function perm_read( $req ) {
+		return null !== self::role_for( $req );
+	}
+
+	public static function perm_write( $req ) {
+		return in_array( self::role_for( $req ), array( 'owner', 'worker' ), true );
+	}
+
+	public static function perm_owner( $req ) {
+		return 'owner' === self::role_for( $req );
+	}
+
+	/* ---------- Betriebe ---------- */
+
+	public static function farms_list() {
+		$out = array();
+		foreach ( Feldbuch_DB::farms_of_user( get_current_user_id() ) as $f ) {
+			$out[] = array(
+				'id'             => (int) $f->id,
+				'name'           => $f->name,
+				'betriebsnummer' => $f->betriebsnummer,
+				'role'           => $f->role,
+			);
+		}
+		return $out;
+	}
+
+	public static function farm_create( $req ) {
+		$name = sanitize_text_field( (string) $req->get_param( 'name' ) );
+		if ( '' === $name ) {
+			return new WP_Error( 'feldbuch_name', 'Betriebsname fehlt.', array( 'status' => 400 ) );
+		}
+		if ( ! current_user_can( 'manage_options' ) ) {
+			$max = (int) apply_filters( 'feldbuch_max_farms_per_user', 1 );
+			if ( Feldbuch_DB::owned_count( get_current_user_id() ) >= $max ) {
+				return new WP_Error( 'feldbuch_limit', 'Sie haben bereits die erlaubte Anzahl an Betrieben angelegt.', array( 'status' => 403 ) );
+			}
+		}
+		$id = Feldbuch_DB::create_farm(
+			get_current_user_id(),
+			$name,
+			sanitize_text_field( (string) $req->get_param( 'betriebsnummer' ) ),
+			sanitize_textarea_field( (string) $req->get_param( 'anschrift' ) )
+		);
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		return array( 'id' => $id );
+	}
+
+	public static function member_add( $req ) {
+		$email = sanitize_email( (string) $req->get_param( 'email' ) );
+		$user  = $email ? get_user_by( 'email', $email ) : false;
+		if ( $user ) {
+			$role = 'viewer' === $req->get_param( 'role' ) ? 'viewer' : 'worker';
+			Feldbuch_DB::add_member( (int) $req['id'], $user->ID, $role );
+		}
+		// Immer dieselbe Antwort: sie verrät nicht, ob die Adresse registriert ist.
+		return array( 'ok' => true, 'message' => 'Falls zu dieser Adresse ein Konto besteht, wurde die Person hinzugefügt.' );
+	}
+
+	/* ---------- Flächen ---------- */
+
+	private static function field_out( $row, $with_geo = true ) {
+		return array(
+			'id'       => (int) $row->id,
+			'name'     => $row->name,
+			'kind'     => $row->kind,
+			'crop'     => $row->crop,
+			'ref_nr'   => $row->ref_nr,
+			'area_ha'  => (float) $row->area_ha,
+			'notes'    => $row->notes,
+			'geometry' => $with_geo && $row->geojson ? json_decode( $row->geojson, true ) : null,
+		);
+	}
+
+	public static function fields_list( $req ) {
+		global $wpdb;
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( 'SELECT * FROM ' . Feldbuch_DB::t( 'field' ) . ' WHERE farm_id=%d AND archived=0 ORDER BY name', (int) $req['id'] )
+		);
+		return array_map( array( __CLASS__, 'field_out' ), $rows );
+	}
+
+	private static function field_data( $p, $require_geo ) {
+		$name = sanitize_text_field( (string) ( $p['name'] ?? '' ) );
+		if ( '' === $name ) {
+			return new WP_Error( 'feldbuch_name', 'Name der Fläche fehlt.', array( 'status' => 400 ) );
+		}
+		$kind = in_array( $p['kind'] ?? '', self::KINDS, true ) ? $p['kind'] : 'schlag';
+		$data = array(
+			'name'   => $name,
+			'kind'   => $kind,
+			'crop'   => sanitize_text_field( (string) ( $p['crop'] ?? '' ) ),
+			'ref_nr' => sanitize_text_field( (string) ( $p['ref_nr'] ?? '' ) ),
+			'notes'  => sanitize_textarea_field( (string) ( $p['notes'] ?? '' ) ),
+		);
+		if ( isset( $p['geometry'] ) && $p['geometry'] ) {
+			$geo = Feldbuch_Geo::normalize( $p['geometry'] );
+			if ( ! $geo ) {
+				return new WP_Error( 'feldbuch_geo', 'Ungültige Geometrie (erwartet: Polygon in WGS84).', array( 'status' => 400 ) );
+			}
+			$data['geojson'] = wp_json_encode( $geo );
+			$data['area_ha'] = Feldbuch_Geo::area_ha( $geo );
+		} elseif ( $require_geo ) {
+			return new WP_Error( 'feldbuch_geo', 'Bitte die Fläche auf der Karte einzeichnen.', array( 'status' => 400 ) );
+		}
+		return $data;
+	}
+
+	public static function field_create( $req ) {
+		global $wpdb;
+		$data = self::field_data( $req->get_json_params() ?: $req->get_params(), true );
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+		$data['farm_id']    = (int) $req['id'];
+		$data['created_at'] = current_time( 'mysql' );
+		$wpdb->insert( Feldbuch_DB::t( 'field' ), Feldbuch_Identity::stamp( $data ) );
+		return array( 'id' => (int) $wpdb->insert_id, 'area_ha' => (float) $data['area_ha'] );
+	}
+
+	public static function field_update( $req ) {
+		global $wpdb;
+		$data = self::field_data( $req->get_json_params() ?: $req->get_params(), false );
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+		$wpdb->update( Feldbuch_DB::t( 'field' ), $data, array( 'id' => (int) $req['fid'], 'farm_id' => (int) $req['id'] ) );
+		return array( 'ok' => true );
+	}
+
+	public static function field_delete( $req ) {
+		global $wpdb;
+		$fid  = (int) $req['fid'];
+		$farm = (int) $req['id'];
+		$has  = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Feldbuch_DB::t( 'entry' ) . ' WHERE field_id=%d AND farm_id=%d', $fid, $farm ) );
+		if ( $has > 0 ) {
+			// Dokumentation bleibt erhalten: Fläche nur archivieren.
+			$wpdb->update( Feldbuch_DB::t( 'field' ), array( 'archived' => 1 ), array( 'id' => $fid, 'farm_id' => $farm ) );
+			return array( 'archived' => true );
+		}
+		$wpdb->delete( Feldbuch_DB::t( 'field' ), array( 'id' => $fid, 'farm_id' => $farm ) );
+		return array( 'deleted' => true );
+	}
+
+	/** Import: Body { features: [ {name, kind?, crop?, ref_nr?, geometry}, ... ] } – vom Browser aus GeoJSON/Shapefile gebaut. */
+	public static function fields_import( $req ) {
+		global $wpdb;
+		$p        = $req->get_json_params();
+		$features = is_array( $p['features'] ?? null ) ? array_slice( $p['features'], 0, 500 ) : array();
+		$ok       = 0;
+		$skipped  = 0;
+		foreach ( $features as $f ) {
+			$data = self::field_data( is_array( $f ) ? $f : array(), true );
+			if ( is_wp_error( $data ) ) {
+				++$skipped;
+				continue;
+			}
+			$data['farm_id']    = (int) $req['id'];
+			$data['created_at'] = current_time( 'mysql' );
+			$data['origin'] = 'import';
+			$wpdb->insert( Feldbuch_DB::t( 'field' ), Feldbuch_Identity::stamp( $data ) );
+			++$ok;
+		}
+		return array( 'imported' => $ok, 'skipped' => $skipped );
+	}
+
+	/* ---------- Einträge ---------- */
+
+	private static function entry_filter_sql( $req, &$args ) {
+		$sql    = ' WHERE e.farm_id=%d';
+		$args[] = (int) $req['id'];
+		$from   = (string) $req->get_param( 'from' );
+		$to     = (string) $req->get_param( 'to' );
+		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $from ) ) {
+			$sql   .= ' AND e.entry_date>=%s';
+			$args[] = $from;
+		}
+		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $to ) ) {
+			$sql   .= ' AND e.entry_date<=%s';
+			$args[] = $to;
+		}
+		$fid = (int) $req->get_param( 'field_id' );
+		if ( $fid ) {
+			$sql   .= ' AND e.field_id=%d';
+			$args[] = $fid;
+		}
+		$type = (string) $req->get_param( 'type' );
+		if ( in_array( $type, self::TYPES, true ) ) {
+			$sql   .= ' AND e.type=%s';
+			$args[] = $type;
+		}
+		return $sql;
+	}
+
+	public static function query_entries( $req, $limit = 500 ) {
+		global $wpdb;
+		$args = array();
+		$sql  = self::entry_filter_sql( $req, $args );
+		$q    = 'SELECT e.*, f.name AS field_name, f.area_ha AS field_area, f.kind AS field_kind, f.ref_nr AS field_ref, d.name AS device_name, u.display_name AS user_name FROM '
+			. Feldbuch_DB::t( 'entry' ) . ' e JOIN ' . Feldbuch_DB::t( 'field' ) . ' f ON f.id=e.field_id LEFT JOIN ' . Feldbuch_DB::t( 'device' ) . ' d ON d.id=e.device_id LEFT JOIN ' . $wpdb->users . ' u ON u.ID=e.user_id'
+			. $sql . ' ORDER BY e.entry_date DESC, e.id DESC LIMIT ' . (int) $limit;
+		return $wpdb->get_results( $wpdb->prepare( $q, $args ) );
+	}
+
+	public static function entries_list( $req ) {
+		return array_map(
+			function ( $e ) {
+				return array(
+					'id'            => (int) $e->id,
+					'field_id'      => (int) $e->field_id,
+					'field_name'    => $e->field_name,
+					'type'          => $e->type,
+					'entry_date'    => $e->entry_date,
+					'crop'          => $e->crop,
+					'product'       => $e->product,
+					'reg_nr'        => $e->reg_nr,
+					'amount_per_ha' => $e->amount_per_ha,
+					'unit'          => $e->unit,
+					'total_amount'  => $e->total_amount,
+					'treated_area_ha' => $e->treated_area_ha,
+					'reason'        => $e->reason,
+					'operator'      => $e->operator,
+					'weather'       => $e->weather,
+					'waiting_days'  => $e->waiting_days,
+					'notes'         => $e->notes,
+					'device_name'   => $e->device_name,
+					'hours'         => $e->hours,
+					'user_name'     => $e->user_name,
+				);
+			},
+			self::query_entries( $req, 500 )
+		);
+	}
+
+	private static function dec( $v ) {
+		if ( null === $v || '' === $v ) {
+			return null;
+		}
+		$v = str_replace( ',', '.', (string) $v );
+		return is_numeric( $v ) ? (float) $v : null;
+	}
+
+	/** Body: { field_ids:[..], type, entry_date, product, ... } – legt je Fläche einen Eintrag an. */
+	public static function entries_create( $req ) {
+		global $wpdb;
+		$p    = $req->get_json_params() ?: array();
+		$farm = (int) $req['id'];
+		$type = in_array( $p['type'] ?? '', self::TYPES, true ) ? $p['type'] : '';
+		$date = (string) ( $p['entry_date'] ?? '' );
+		$ids  = array_filter( array_map( 'intval', (array) ( $p['field_ids'] ?? array() ) ) );
+		if ( ! $type || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) || ! $ids ) {
+			return new WP_Error( 'feldbuch_entry', 'Typ, Datum und mindestens eine Fläche sind erforderlich.', array( 'status' => 400 ) );
+		}
+		if ( 'pflanzenschutz' === $type && '' === trim( (string) ( $p['product'] ?? '' ) ) ) {
+			return new WP_Error( 'feldbuch_entry', 'Bei Pflanzenschutz ist das Mittel anzugeben.', array( 'status' => 400 ) );
+		}
+		$per_ha   = self::dec( $p['amount_per_ha'] ?? null );
+		$dev_id   = (int) ( $p['device_id'] ?? 0 );
+		if ( $dev_id && ! $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . Feldbuch_DB::t( 'device' ) . ' WHERE id=%d AND farm_id=%d', $dev_id, $farm ) ) ) {
+			$dev_id = 0; // fremdes Gerät ignorieren
+		}
+		$new_dev = sanitize_text_field( (string) ( $p['device_name'] ?? '' ) );
+		if ( ! $dev_id && '' !== $new_dev ) {
+			// Gerät nebenbei anlegen: nur der Name ist nötig. Spritzen bei Pflanzenschutz gelten als prüfpflichtig.
+			$wpdb->insert(
+				Feldbuch_DB::t( 'device' ),
+				Feldbuch_Identity::stamp( array(
+					'farm_id'          => $farm,
+					'name'             => $new_dev,
+					'kind'             => in_array( $p['device_kind'] ?? '', self::DEVICE_KINDS, true ) ? $p['device_kind'] : 'sonstiges',
+					'inspect_required' => ( 'pflanzenschutz' === $type && 'spritze' === ( $p['device_kind'] ?? '' ) ) ? 1 : 0,
+					'created_at'       => current_time( 'mysql' ),
+				) )
+			);
+			$dev_id = (int) $wpdb->insert_id;
+		}
+		$warnings = array();
+		if ( $dev_id && 'pflanzenschutz' === $type ) {
+			$dev = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . Feldbuch_DB::t( 'device' ) . ' WHERE id=%d', $dev_id ) );
+			$chk = Feldbuch_Rules::inspection( $dev, self::farm_region( $farm ), $date );
+			if ( 'abgelaufen' === $chk['status'] ) {
+				$warnings[] = 'Die Geräteprüfung von „' . $dev->name . '“ war zum Datum des Eintrags abgelaufen (' . $chk['valid_until'] . ').';
+			}
+		}
+		$hours_in = self::dec( $p['hours'] ?? null );
+		// Betriebsstunden bei Eintrag über mehrere Flächen: auf Flächen nach Größe aufteilen
+		$sum_area = 0.0;
+		foreach ( $ids as $x ) {
+			$sum_area += (float) $wpdb->get_var( $wpdb->prepare( 'SELECT area_ha FROM ' . Feldbuch_DB::t( 'field' ) . ' WHERE id=%d AND farm_id=%d', $x, $farm ) );
+		}
+		$unit_in  = sanitize_text_field( (string) ( $p['unit'] ?? '' ) );
+		// Gesamtmenge nur bei echten "je ha"-Einheiten (nicht bei mm, Körner/m², GVE/ha, Schnitt)
+		$summable = (bool) preg_match( '#/ha$#', $unit_in ) && 0 !== strpos( $unit_in, 'GVE' );
+		$created  = 0;
+		foreach ( $ids as $fid ) {
+			$field = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . Feldbuch_DB::t( 'field' ) . ' WHERE id=%d AND farm_id=%d', $fid, $farm ) );
+			if ( ! $field ) {
+				continue; // fremde oder unbekannte Fläche ignorieren
+			}
+			// behandelte Fläche: bei genau einer Fläche überschreibbar, sonst die ganze Fläche
+			$area = ( 1 === count( $ids ) && null !== self::dec( $p['treated_area_ha'] ?? null ) ) ? self::dec( $p['treated_area_ha'] ) : (float) $field->area_ha;
+			$wpdb->insert(
+				Feldbuch_DB::t( 'entry' ),
+				Feldbuch_Identity::stamp( array(
+					'farm_id'         => $farm,
+					'field_id'        => $fid,
+					'user_id'         => get_current_user_id(),
+					'type'            => $type,
+					'entry_date'      => $date,
+					'crop'            => sanitize_text_field( (string) ( $p['crop'] ?? $field->crop ) ),
+					'product'         => sanitize_text_field( (string) ( $p['product'] ?? '' ) ),
+					'reg_nr'          => sanitize_text_field( (string) ( $p['reg_nr'] ?? '' ) ),
+					'amount_per_ha'   => $per_ha,
+					'unit'            => $unit_in,
+					'device_id'       => $dev_id ?: null,
+					'hours'           => ( null !== $hours_in ) ? ( $sum_area > 0 ? round( $hours_in * ( (float) $field->area_ha / $sum_area ), 2 ) : $hours_in ) : null,
+					'treated_area_ha' => $area,
+					'total_amount'    => ( null !== $per_ha && $summable ) ? round( $per_ha * $area, 3 ) : null,
+					'reason'          => sanitize_text_field( (string) ( $p['reason'] ?? '' ) ),
+					'operator'        => sanitize_text_field( (string) ( $p['operator'] ?? '' ) ),
+					'weather'         => sanitize_text_field( (string) ( $p['weather'] ?? '' ) ),
+					'waiting_days'    => isset( $p['waiting_days'] ) && is_numeric( $p['waiting_days'] ) ? (int) $p['waiting_days'] : null,
+					'notes'           => sanitize_textarea_field( (string) ( $p['notes'] ?? '' ) ),
+					'created_at'      => current_time( 'mysql' ),
+				) )
+			);
+			++$created;
+		}
+		return array( 'created' => $created, 'warnings' => $warnings );
+	}
+
+	public static function entry_delete( $req ) {
+		global $wpdb;
+		$wpdb->delete( Feldbuch_DB::t( 'entry' ), array( 'id' => (int) $req['eid'], 'farm_id' => (int) $req['id'] ) );
+		return array( 'deleted' => true );
+	}
+
+	/* ---------- Betriebs-Einstellungen ---------- */
+
+	public static function settings_get( $req ) {
+		$farm    = Feldbuch_DB::get_farm( (int) $req['id'] );
+		$regions = array();
+		foreach ( Feldbuch_Rules::regions() as $code => $r ) {
+			$regions[] = array( 'code' => $code, 'label' => $r['label'], 'status' => $r['status'], 'note' => $r['note'] );
+		}
+		return array( 'region' => $farm ? $farm->region : '', 'regions' => $regions );
+	}
+
+	public static function settings_set( $req ) {
+		global $wpdb;
+		$region = (string) $req->get_param( 'region' );
+		if ( '' !== $region && ! Feldbuch_Rules::region( $region ) ) {
+			return new WP_Error( 'feldbuch_region', 'Unbekannte Region.', array( 'status' => 400 ) );
+		}
+		$wpdb->update( Feldbuch_DB::t( 'farm' ), array( 'region' => $region ), array( 'id' => (int) $req['id'] ) );
+		return array( 'ok' => true );
+	}
+
+	/* ---------- Geräte & Wartung ---------- */
+
+	private static function device_out( $d, $region ) {
+		global $wpdb;
+		$hist = $wpdb->get_results(
+			$wpdb->prepare( 'SELECT id, maint_date, description FROM ' . Feldbuch_DB::t( 'maintenance' ) . ' WHERE device_id=%d ORDER BY maint_date DESC, id DESC LIMIT 10', $d->id )
+		);
+		$last = $hist ? $hist[0]->maint_date : null;
+		$base = $last ?: substr( $d->created_at, 0, 10 );
+		$use  = $wpdb->get_row(
+			$wpdb->prepare( 'SELECT COALESCE(SUM(treated_area_ha),0) AS ha, COALESCE(SUM(hours),0) AS h FROM ' . Feldbuch_DB::t( 'entry' ) . ' WHERE device_id=%d AND entry_date>%s', $d->id, $base )
+		);
+		// Wartung: Fortschritt je Kriterium (1.0 = fällig), das zuerst erreichte zählt
+		$ratios = array();
+		$due    = null;
+		if ( $d->interval_months ) {
+			$due_ts   = strtotime( $base . ' +' . (int) $d->interval_months . ' months' );
+			$due      = gmdate( 'Y-m-d', $due_ts );
+			$ratios[] = ( time() - strtotime( $base ) ) / max( 1, $due_ts - strtotime( $base ) );
+		}
+		if ( $d->interval_ha > 0 ) {
+			$ratios[] = (float) $use->ha / (float) $d->interval_ha;
+		}
+		if ( $d->interval_hours > 0 ) {
+			$ratios[] = (float) $use->h / (float) $d->interval_hours;
+		}
+		$max    = $ratios ? max( $ratios ) : 0;
+		$status = $ratios ? ( $max >= 1 ? 'faellig' : ( $max >= 0.9 ? 'bald' : 'ok' ) ) : 'ohne';
+		$insp   = Feldbuch_Rules::inspection( $d, $region );
+		return array(
+			'id'               => (int) $d->id,
+			'name'             => $d->name,
+			'kind'             => $d->kind,
+			'notes'            => $d->notes,
+			'purchase_date'    => $d->purchase_date,
+			'interval_months'  => null === $d->interval_months ? null : (int) $d->interval_months,
+			'interval_ha'      => null === $d->interval_ha ? null : (float) $d->interval_ha,
+			'interval_hours'   => null === $d->interval_hours ? null : (float) $d->interval_hours,
+			'last_maintenance' => $last,
+			'due_date'         => $due,
+			'used_ha'          => round( (float) $use->ha, 2 ),
+			'used_hours'       => round( (float) $use->h, 1 ),
+			'maint_status'     => $status,
+			'history'          => $hist,
+			'inspect_required' => (bool) $d->inspect_required,
+			'insp_date'        => $d->insp_date,
+			'insp_plaque'      => $d->insp_plaque,
+			'insp_valid_until' => $d->insp_valid_until,
+			'insp'             => $insp,
+		);
+	}
+
+	private static function farm_region( $farm_id ) {
+		$f = Feldbuch_DB::get_farm( (int) $farm_id );
+		return $f ? (string) $f->region : '';
+	}
+
+	public static function devices_list( $req ) {
+		global $wpdb;
+		$region = self::farm_region( $req['id'] );
+		$rows   = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . Feldbuch_DB::t( 'device' ) . ' WHERE farm_id=%d AND archived=0 ORDER BY name', (int) $req['id'] ) );
+		return array_map(
+			function ( $d ) use ( $region ) {
+				return self::device_out( $d, $region );
+			},
+			$rows
+		);
+	}
+
+	private static function date_or_null( $v ) {
+		return ( is_string( $v ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $v ) ) ? $v : null;
+	}
+
+	private static function device_data( $p ) {
+		$name = sanitize_text_field( (string) ( $p['name'] ?? '' ) );
+		if ( '' === $name ) {
+			return new WP_Error( 'feldbuch_name', 'Name des Geräts fehlt.', array( 'status' => 400 ) );
+		}
+		$pos = function ( $v ) {
+			$v = self::dec( $v );
+			return ( null !== $v && $v > 0 ) ? $v : null;
+		};
+		$m    = $pos( $p['interval_months'] ?? null );
+		$kind = in_array( $p['kind'] ?? '', self::DEVICE_KINDS, true ) ? $p['kind'] : 'sonstiges';
+		return array(
+			'name'             => $name,
+			'kind'             => $kind,
+			'notes'            => sanitize_textarea_field( (string) ( $p['notes'] ?? '' ) ),
+			'purchase_date'    => self::date_or_null( $p['purchase_date'] ?? null ),
+			'interval_months'  => null === $m ? null : (int) round( $m ),
+			'interval_ha'      => $pos( $p['interval_ha'] ?? null ),
+			'interval_hours'   => $pos( $p['interval_hours'] ?? null ),
+			'inspect_required' => ! empty( $p['inspect_required'] ) ? 1 : 0,
+			'insp_date'        => self::date_or_null( $p['insp_date'] ?? null ),
+			'insp_plaque'      => sanitize_text_field( (string) ( $p['insp_plaque'] ?? '' ) ),
+			'insp_valid_until' => self::date_or_null( $p['insp_valid_until'] ?? null ),
+		);
+	}
+
+	public static function device_create( $req ) {
+		global $wpdb;
+		$data = self::device_data( $req->get_json_params() ?: array() );
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+		$data['farm_id']    = (int) $req['id'];
+		$data['created_at'] = current_time( 'mysql' );
+		$wpdb->insert( Feldbuch_DB::t( 'device' ), Feldbuch_Identity::stamp( $data ) );
+		return array( 'id' => (int) $wpdb->insert_id );
+	}
+
+	public static function device_update( $req ) {
+		global $wpdb;
+		$data = self::device_data( $req->get_json_params() ?: array() );
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+		$wpdb->update( Feldbuch_DB::t( 'device' ), $data, array( 'id' => (int) $req['did'], 'farm_id' => (int) $req['id'] ) );
+		return array( 'ok' => true );
+	}
+
+	public static function device_delete( $req ) {
+		global $wpdb;
+		// Einträge verweisen auf das Gerät: nur archivieren.
+		$wpdb->update( Feldbuch_DB::t( 'device' ), array( 'archived' => 1 ), array( 'id' => (int) $req['did'], 'farm_id' => (int) $req['id'] ) );
+		return array( 'archived' => true );
+	}
+
+	public static function maintenance_add( $req ) {
+		global $wpdb;
+		$p    = $req->get_json_params() ?: array();
+		$date = self::date_or_null( $p['maint_date'] ?? null );
+		$dev  = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . Feldbuch_DB::t( 'device' ) . ' WHERE id=%d AND farm_id=%d', (int) $req['did'], (int) $req['id'] ) );
+		if ( ! $dev || ! $date ) {
+			return new WP_Error( 'feldbuch_maint', 'Gerät oder Datum ungültig.', array( 'status' => 400 ) );
+		}
+		$wpdb->insert(
+			Feldbuch_DB::t( 'maintenance' ),
+			Feldbuch_Identity::stamp( array(
+				'farm_id'     => (int) $req['id'],
+				'device_id'   => $dev,
+				'user_id'     => get_current_user_id(),
+				'maint_date'  => $date,
+				'description' => sanitize_textarea_field( (string) ( $p['description'] ?? '' ) ),
+				'created_at'  => current_time( 'mysql' ),
+			) )
+		);
+		return array( 'ok' => true );
+	}
+
+	/* ---------- PDF ---------- */
+
+	public static function pdf( $req ) {
+		$farm    = Feldbuch_DB::get_farm( (int) $req['id'] );
+		$entries = self::query_entries( $req, 5000 );
+		Feldbuch_PDF::render_report( $farm, $entries, (string) $req->get_param( 'from' ), (string) $req->get_param( 'to' ) );
+		exit;
+	}
+}

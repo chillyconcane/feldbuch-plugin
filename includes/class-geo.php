@@ -1,0 +1,97 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/** Geometrie-Helfer: Validierung und Flächenberechnung (sphärisch, WGS84). */
+class Feldbuch_Geo {
+
+	const R = 6378137.0;
+
+	/**
+	 * Nimmt GeoJSON (Feature, Geometry oder FeatureCollection mit einer Fläche) als String/Array
+	 * und gibt eine bereinigte Polygon/MultiPolygon-Geometry zurück oder null.
+	 */
+	public static function normalize( $input ) {
+		if ( is_string( $input ) ) {
+			$input = json_decode( $input, true );
+		}
+		if ( ! is_array( $input ) ) {
+			return null;
+		}
+		if ( ( $input['type'] ?? '' ) === 'FeatureCollection' ) {
+			$input = $input['features'][0] ?? null;
+			if ( ! is_array( $input ) ) {
+				return null;
+			}
+		}
+		if ( ( $input['type'] ?? '' ) === 'Feature' ) {
+			$input = $input['geometry'] ?? null;
+			if ( ! is_array( $input ) ) {
+				return null;
+			}
+		}
+		$type = $input['type'] ?? '';
+		$c    = $input['coordinates'] ?? null;
+		if ( ! in_array( $type, array( 'Polygon', 'MultiPolygon' ), true ) || ! is_array( $c ) ) {
+			return null;
+		}
+		$polys = 'Polygon' === $type ? array( $c ) : $c;
+		$clean = array();
+		foreach ( $polys as $poly ) {
+			if ( ! is_array( $poly ) || ! $poly ) {
+				return null;
+			}
+			$rings = array();
+			foreach ( $poly as $ring ) {
+				if ( ! is_array( $ring ) || count( $ring ) < 4 ) {
+					return null;
+				}
+				$r = array();
+				foreach ( $ring as $pt ) {
+					if ( ! is_array( $pt ) || count( $pt ) < 2 || ! is_numeric( $pt[0] ) || ! is_numeric( $pt[1] ) ) {
+						return null;
+					}
+					$lng = (float) $pt[0];
+					$lat = (float) $pt[1];
+					if ( abs( $lng ) > 180 || abs( $lat ) > 90 ) {
+						return null; // vermutlich nicht WGS84
+					}
+					$r[] = array( round( $lng, 7 ), round( $lat, 7 ) );
+				}
+				$rings[] = $r;
+			}
+			$clean[] = $rings;
+		}
+		return 'Polygon' === $type
+			? array( 'type' => 'Polygon', 'coordinates' => $clean[0] )
+			: array( 'type' => 'MultiPolygon', 'coordinates' => $clean );
+	}
+
+	/** Fläche in Hektar. */
+	public static function area_ha( $geometry ) {
+		$polys = 'Polygon' === $geometry['type'] ? array( $geometry['coordinates'] ) : $geometry['coordinates'];
+		$m2    = 0.0;
+		foreach ( $polys as $poly ) {
+			foreach ( $poly as $i => $ring ) {
+				$a   = abs( self::ring_area( $ring ) );
+				$m2 += 0 === $i ? $a : -$a; // Löcher abziehen
+			}
+		}
+		return round( max( 0, $m2 ) / 10000, 4 );
+	}
+
+	private static function ring_area( $ring ) {
+		$n = count( $ring );
+		if ( $n < 4 ) {
+			return 0.0;
+		}
+		$sum = 0.0;
+		for ( $i = 0; $i < $n - 1; $i++ ) {
+			$p1   = $ring[ $i ];
+			$p2   = $ring[ $i + 1 ];
+			$sum += deg2rad( $p2[0] - $p1[0] ) * ( 2 + sin( deg2rad( $p1[1] ) ) + sin( deg2rad( $p2[1] ) ) );
+		}
+		return $sum * self::R * self::R / 2.0;
+	}
+}

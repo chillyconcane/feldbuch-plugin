@@ -1,0 +1,252 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Datenmodell: Betrieb (farm) -> Flächen (field) -> Einträge (entry).
+ * Mitgliedschaft (farm_user) trennt die Daten: Wer nicht Mitglied ist, sieht nichts.
+ * Dasselbe Modell trägt die Einzelinstallation (ein Betrieb) und die Community-Installation (viele Betriebe).
+ */
+class Feldbuch_DB {
+
+	const DB_VERSION = '5';
+
+	public static function t( $name ) {
+		global $wpdb;
+		return $wpdb->prefix . 'feldbuch_' . $name;
+	}
+
+	public static function activate() {
+		self::create_tables();
+	}
+
+	public static function maybe_upgrade() {
+		if ( get_option( 'feldbuch_db_version' ) !== self::DB_VERSION ) {
+			self::create_tables();
+		}
+	}
+
+	private static function create_tables() {
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		$c = $wpdb->get_charset_collate();
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'farm' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			uuid CHAR(36) NOT NULL DEFAULT '',
+			name VARCHAR(190) NOT NULL,
+			betriebsnummer VARCHAR(60) NOT NULL DEFAULT '',
+			anschrift TEXT NULL,
+			region VARCHAR(10) NOT NULL DEFAULT '',
+			bnr_key VARCHAR(60) NULL DEFAULT NULL,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY bnr_key (bnr_key)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'farm_user' ) . " (
+			farm_id BIGINT UNSIGNED NOT NULL,
+			user_id BIGINT UNSIGNED NOT NULL,
+			role VARCHAR(20) NOT NULL DEFAULT 'worker',
+			PRIMARY KEY  (farm_id,user_id),
+			KEY user_id (user_id)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'field' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			uuid CHAR(36) NOT NULL DEFAULT '',
+			farm_id BIGINT UNSIGNED NOT NULL,
+			name VARCHAR(190) NOT NULL,
+			kind VARCHAR(30) NOT NULL DEFAULT 'schlag',
+			crop VARCHAR(120) NOT NULL DEFAULT '',
+			ref_nr VARCHAR(60) NOT NULL DEFAULT '',
+			geojson LONGTEXT NULL,
+			area_ha DECIMAL(10,4) NOT NULL DEFAULT 0,
+			notes TEXT NULL,
+			archived TINYINT(1) NOT NULL DEFAULT 0,
+			origin VARCHAR(10) NOT NULL DEFAULT 'app',
+			creator_uid CHAR(36) NOT NULL DEFAULT '',
+			creator_name VARCHAR(190) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY farm_id (farm_id)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'entry' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			uuid CHAR(36) NOT NULL DEFAULT '',
+			farm_id BIGINT UNSIGNED NOT NULL,
+			field_id BIGINT UNSIGNED NOT NULL,
+			user_id BIGINT UNSIGNED NOT NULL,
+			type VARCHAR(30) NOT NULL,
+			entry_date DATE NOT NULL,
+			crop VARCHAR(120) NOT NULL DEFAULT '',
+			product VARCHAR(190) NOT NULL DEFAULT '',
+			reg_nr VARCHAR(60) NOT NULL DEFAULT '',
+			amount_per_ha DECIMAL(12,3) NULL,
+			unit VARCHAR(20) NOT NULL DEFAULT '',
+			device_id BIGINT UNSIGNED NULL,
+			hours DECIMAL(8,2) NULL,
+			treated_area_ha DECIMAL(10,4) NULL,
+			total_amount DECIMAL(14,3) NULL,
+			reason VARCHAR(190) NOT NULL DEFAULT '',
+			operator VARCHAR(120) NOT NULL DEFAULT '',
+			weather VARCHAR(190) NOT NULL DEFAULT '',
+			waiting_days SMALLINT NULL,
+			notes TEXT NULL,
+			creator_uid CHAR(36) NOT NULL DEFAULT '',
+			creator_name VARCHAR(190) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY farm_date (farm_id,entry_date),
+			KEY field_id (field_id)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'device' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			uuid CHAR(36) NOT NULL DEFAULT '',
+			farm_id BIGINT UNSIGNED NOT NULL,
+			name VARCHAR(190) NOT NULL,
+			kind VARCHAR(30) NOT NULL DEFAULT 'sonstiges',
+			notes TEXT NULL,
+			purchase_date DATE NULL,
+			interval_months SMALLINT NULL,
+			interval_ha DECIMAL(10,2) NULL,
+			interval_hours DECIMAL(8,1) NULL,
+			inspect_required TINYINT(1) NOT NULL DEFAULT 0,
+			insp_date DATE NULL,
+			insp_plaque VARCHAR(60) NOT NULL DEFAULT '',
+			insp_valid_until DATE NULL,
+			archived TINYINT(1) NOT NULL DEFAULT 0,
+			creator_uid CHAR(36) NOT NULL DEFAULT '',
+			creator_name VARCHAR(190) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY farm_id (farm_id)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'maintenance' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			uuid CHAR(36) NOT NULL DEFAULT '',
+			farm_id BIGINT UNSIGNED NOT NULL,
+			device_id BIGINT UNSIGNED NOT NULL,
+			user_id BIGINT UNSIGNED NOT NULL,
+			maint_date DATE NOT NULL,
+			description TEXT NULL,
+			creator_uid CHAR(36) NOT NULL DEFAULT '',
+			creator_name VARCHAR(190) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY device_id (device_id)
+		) $c;" );
+
+		self::backfill_uuids();
+		Feldbuch_Identity::install_id();
+		update_option( 'feldbuch_db_version', self::DB_VERSION );
+	}
+
+	/** Betriebsnummer vergleichbar machen: Großbuchstaben, ohne Leerzeichen und Trennzeichen. Leer = keine Nummer. */
+	public static function bnr_key( $nr ) {
+		$k = strtoupper( preg_replace( '/[\s.\-\/]+/', '', (string) $nr ) );
+		return '' === $k ? null : substr( $k, 0, 60 );
+	}
+
+	/** Vorhandene Datensätze (aus älteren Versionen) bekommen nachträglich eine UUID. */
+	private static function backfill_uuids() {
+		global $wpdb;
+		foreach ( array( 'farm', 'field', 'entry', 'device', 'maintenance' ) as $tbl ) {
+			$ids = $wpdb->get_col( 'SELECT id FROM ' . self::t( $tbl ) . " WHERE uuid=''" );
+			foreach ( $ids as $id ) {
+				$wpdb->update( self::t( $tbl ), array( 'uuid' => Feldbuch_Identity::uuid() ), array( 'id' => (int) $id ) );
+			}
+		}
+		// Betriebsnummer-Schlüssel für bestehende Betriebe (Doppelte bleiben ohne Schlüssel)
+		$wpdb->suppress_errors( true );
+		foreach ( $wpdb->get_results( 'SELECT id,betriebsnummer FROM ' . self::t( 'farm' ) . ' WHERE bnr_key IS NULL' ) as $f ) {
+			$k = self::bnr_key( $f->betriebsnummer );
+			if ( null !== $k ) {
+				$wpdb->update( self::t( 'farm' ), array( 'bnr_key' => $k ), array( 'id' => (int) $f->id ) );
+			}
+		}
+		$wpdb->suppress_errors( false );
+		// Ersteller bei alten Einträgen/Wartungen aus der bisherigen Benutzernummer ableiten
+		foreach ( array( 'entry', 'maintenance' ) as $tbl ) {
+			$rows = $wpdb->get_results( 'SELECT id,user_id FROM ' . self::t( $tbl ) . " WHERE creator_uid=''" );
+			foreach ( $rows as $r ) {
+				$wpdb->update(
+					self::t( $tbl ),
+					array(
+						'creator_uid'  => Feldbuch_Identity::user_uid( $r->user_id ),
+						'creator_name' => Feldbuch_Identity::user_name( $r->user_id ),
+					),
+					array( 'id' => (int) $r->id )
+				);
+			}
+		}
+	}
+
+	/* ---------- Betriebe ---------- */
+
+	public static function farms_of_user( $user_id ) {
+		global $wpdb;
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT f.*, fu.role FROM ' . self::t( 'farm' ) . ' f JOIN ' . self::t( 'farm_user' ) . ' fu ON fu.farm_id=f.id WHERE fu.user_id=%d ORDER BY f.name',
+				$user_id
+			)
+		);
+	}
+
+	/** Rolle des Users im Betrieb oder null. */
+	public static function role( $farm_id, $user_id ) {
+		global $wpdb;
+		return $wpdb->get_var(
+			$wpdb->prepare( 'SELECT role FROM ' . self::t( 'farm_user' ) . ' WHERE farm_id=%d AND user_id=%d', $farm_id, $user_id )
+		);
+	}
+
+	public static function create_farm( $user_id, $name, $betriebsnummer = '', $anschrift = '' ) {
+		global $wpdb;
+		$key = self::bnr_key( $betriebsnummer );
+		if ( null !== $key && $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . self::t( 'farm' ) . ' WHERE bnr_key=%s', $key ) ) ) {
+			return new WP_Error( 'feldbuch_bnr', 'Diese Betriebsnummer ist bereits registriert. Bitten Sie den Inhaber des Betriebs, Sie als Mitglied hinzuzufügen.', array( 'status' => 409 ) );
+		}
+		$wpdb->insert(
+			self::t( 'farm' ),
+			array(
+				'name'           => $name,
+				'betriebsnummer' => $betriebsnummer,
+				'bnr_key'        => $key,
+				'anschrift'      => $anschrift,
+				'uuid'           => Feldbuch_Identity::uuid(),
+				'created_at'     => current_time( 'mysql' ),
+			)
+		);
+		$id = (int) $wpdb->insert_id;
+		if ( ! $id ) {
+			return new WP_Error( 'feldbuch_farm', 'Betrieb konnte nicht angelegt werden (Betriebsnummer bereits vergeben?).', array( 'status' => 409 ) );
+		}
+		$wpdb->insert( self::t( 'farm_user' ), array( 'farm_id' => $id, 'user_id' => $user_id, 'role' => 'owner' ) );
+		return $id;
+	}
+
+	/** Anzahl der Betriebe, deren Inhaber der Benutzer ist. */
+	public static function owned_count( $user_id ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( 'farm_user' ) . " WHERE user_id=%d AND role='owner'", $user_id ) );
+	}
+
+	public static function add_member( $farm_id, $user_id, $role = 'worker' ) {
+		global $wpdb;
+		if ( null !== self::role( $farm_id, $user_id ) ) {
+			return; // bestehende Mitglieder (auch Inhaber) werden nicht verändert
+		}
+		$wpdb->insert( self::t( 'farm_user' ), array( 'farm_id' => $farm_id, 'user_id' => $user_id, 'role' => $role ) );
+	}
+
+	public static function get_farm( $farm_id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t( 'farm' ) . ' WHERE id=%d', $farm_id ) );
+	}
+}
