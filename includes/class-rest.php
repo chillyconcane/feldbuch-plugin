@@ -288,9 +288,28 @@ class Feldbuch_REST {
 			$args[] = $fid;
 		}
 		$type = (string) $req->get_param( 'type' );
-		if ( in_array( $type, self::TYPES, true ) ) {
+		if ( '__psm' === $type ) {
+			$sql .= " AND e.type IN ('pflanzenschutz','pflanzenstaerkung')";
+		} elseif ( in_array( $type, self::TYPES, true ) ) {
 			$sql   .= ' AND e.type=%s';
 			$args[] = $type;
+		}
+		$dev = (int) $req->get_param( 'device_id' );
+		if ( $dev ) {
+			$sql   .= ' AND e.device_id=%d';
+			$args[] = $dev;
+		}
+		$crop = trim( (string) $req->get_param( 'crop' ) );
+		if ( '' !== $crop ) {
+			$sql   .= ' AND e.crop=%s';
+			$args[] = $crop;
+		}
+		$q = trim( (string) $req->get_param( 'q' ) );
+		if ( '' !== $q ) {
+			global $wpdb;
+			$like   = '%' . $wpdb->esc_like( $q ) . '%';
+			$sql   .= ' AND (e.product LIKE %s OR e.reg_nr LIKE %s OR e.notes LIKE %s OR e.reason LIKE %s)';
+			array_push( $args, $like, $like, $like, $like );
 		}
 		return $sql;
 	}
@@ -327,6 +346,7 @@ class Feldbuch_REST {
 					'weather'       => $e->weather,
 					'waiting_days'  => $e->waiting_days,
 					'notes'         => $e->notes,
+					'device_id'     => (int) $e->device_id,
 					'device_name'   => $e->device_name,
 					'hours'         => $e->hours,
 					'user_name'     => $e->user_name,

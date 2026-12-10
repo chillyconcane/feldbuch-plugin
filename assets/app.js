@@ -287,10 +287,9 @@
 			'<label>Kultur (leer = von Fläche)</label><input id="e-crop"><label id="e-reasonlbl">Grund</label><input id="e-reason">' +
 			'<div class="fb-grid2"><div><label>Anwender</label><input id="e-op"></div><div><label>Witterung</label><input id="e-wx"></div></div>' +
 			'<label>Bemerkung</label><textarea id="e-notes" rows="2"></textarea><button class="fb-btn" id="e-save">Eintrag speichern</button></div></details>' : '';
-		$('#fb-body').innerHTML = form + '<div style="overflow:auto"><table class="fb-table"><thead><tr><th>Datum</th><th>Fläche</th><th>Tätigkeit</th><th>Mittel / Menge</th><th></th></tr></thead><tbody>' +
-			(state.entries.map(function (e) {
-				return '<tr><td>' + fmtDate(e.entry_date) + (e.created_at ? '<br><small>' + esc(String(e.created_at).slice(11, 16)) + ' Uhr</small>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + '</td><td>' + esc(e.product) + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + (state.farm.role === 'owner' ? '<button class="fb-btn del" data-id="' + e.id + '">×</button>' : '') + '</td></tr>';
-			}).join('') || '<tr><td colspan="5">Noch keine Einträge.</td></tr>') + '</tbody></table></div>';
+		$('#fb-body').innerHTML = form + efilterBar() + '<div style="overflow:auto"><table class="fb-table"><thead><tr><th>Datum</th><th>Fläche</th><th>Tätigkeit</th><th>Mittel / Menge</th><th></th></tr></thead><tbody id="e-rows"></tbody></table></div>';
+		bindEfilter();
+		entryRows();
 		if (!w) return;
 		var typ = $('#e-type');
 		typ.onchange = function () {
@@ -318,7 +317,72 @@
 		$('#e-date').onchange = sug;
 		sug();
 		$('#e-save').onclick = saveEntry;
-		root.querySelectorAll('.fb-btn.del').forEach(function (b) { b.onclick = function () { if (confirm('Eintrag löschen?')) api('/farms/' + state.farm.id + '/entries/' + b.dataset.id, { method: 'DELETE' }).then(load); }; });
+	}
+
+	/* ---------- Filter & Sortierung der Eintragsliste ---------- */
+	var EF = { from: '', to: '', field: '', type: '', dev: '', crop: '', q: '', sort: 'date', dir: 'desc' };
+	function efilterBar() {
+		var crops = {}; state.entries.forEach(function (e) { if (e.crop) crops[e.crop] = 1; });
+		var o = function (id, label, items) { return '<div><label>' + label + '</label><select id="' + id + '"><option value="">alle</option>' + items + '</select></div>'; };
+		return '<details class="fb-acc fb-filter" id="e-filter"' + (efActive() ? ' open' : '') + '><summary>Filter &amp; Sortierung <small id="ef-count"></small></summary><div class="fb-accbody">' +
+			'<div class="fb-grid2"><div><label>Von</label><input type="date" id="ef-from" value="' + EF.from + '"></div><div><label>Bis</label><input type="date" id="ef-to" value="' + EF.to + '"></div></div>' +
+			'<div class="fb-quick"><button type="button" class="fb-btn sec" data-q="year">Dieses Jahr</button><button type="button" class="fb-btn sec" data-q="30">Letzte 30 Tage</button></div>' +
+			'<div class="fb-grid2">' + o('ef-field', 'Fläche', state.fields.map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join('')) +
+			o('ef-type', 'Tätigkeit', Object.keys(TYPES).map(function (k) { return '<option value="' + k + '">' + esc(TYPES[k]) + '</option>'; }).join('')) + '</div>' +
+			'<div class="fb-grid2">' + o('ef-dev', 'Gerät', state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('')) +
+			o('ef-crop', 'Kultur', Object.keys(crops).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('')) + '</div>' +
+			'<label>Suche (Mittel, Zulassungsnr., Bemerkung)</label><input id="ef-q" value="' + esc(EF.q) + '">' +
+			'<div class="fb-grid2"><div><label>Sortieren nach</label><select id="ef-sort"><option value="date">Datum</option><option value="field">Fläche</option><option value="type">Tätigkeit</option><option value="product">Mittel</option></select></div>' +
+			'<div><label>Reihenfolge</label><select id="ef-dir"><option value="desc">absteigend (neueste zuerst)</option><option value="asc">aufsteigend</option></select></div></div>' +
+			'<div class="fb-quick"><button type="button" class="fb-btn sec" id="ef-reset">Filter zurücksetzen</button><button type="button" class="fb-btn" id="ef-pdf">Liste als PDF exportieren</button></div></div></details>';
+	}
+	function efActive() { return !!(EF.from || EF.to || EF.field || EF.type || EF.dev || EF.crop || EF.q); }
+	function efFiltered() {
+		var q = EF.q.toLowerCase();
+		var r = state.entries.filter(function (e) {
+			if (EF.from && e.entry_date < EF.from) return false;
+			if (EF.to && e.entry_date > EF.to) return false;
+			if (EF.field && String(e.field_id) !== EF.field) return false;
+			if (EF.type && e.type !== EF.type) return false;
+			if (EF.dev && String(e.device_id) !== EF.dev) return false;
+			if (EF.crop && e.crop !== EF.crop) return false;
+			if (q && [e.product, e.reg_nr, e.notes, e.reason, e.crop].join(' ').toLowerCase().indexOf(q) < 0) return false;
+			return true;
+		});
+		var key = { date: function (e) { return e.entry_date + ' ' + String(e.created_at || ''); }, field: function (e) { return (e.field_name || '').toLowerCase(); }, type: function (e) { return (TYPES[e.type] || e.type).toLowerCase(); }, product: function (e) { return (e.product || '').toLowerCase(); } }[EF.sort] || function (e) { return e.entry_date; };
+		var m = EF.dir === 'asc' ? 1 : -1;
+		return r.sort(function (a, b) { var x = key(a), y = key(b); return x < y ? -m : x > y ? m : 0; });
+	}
+	function bindEfilter() {
+		var map = { 'ef-from': 'from', 'ef-to': 'to', 'ef-field': 'field', 'ef-type': 'type', 'ef-dev': 'dev', 'ef-crop': 'crop', 'ef-q': 'q', 'ef-sort': 'sort', 'ef-dir': 'dir' };
+		Object.keys(map).forEach(function (id) {
+			var el = $('#' + id); if (!el) return;
+			el.value = EF[map[id]];
+			el.oninput = el.onchange = function () { EF[map[id]] = el.value; entryRows(); };
+		});
+		root.querySelectorAll('#e-filter [data-q]').forEach(function (b) {
+			b.onclick = function () {
+				var t = today();
+				EF.to = t;
+				EF.from = b.dataset.q === 'year' ? t.slice(0, 4) + '-01-01' : new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+				$('#ef-from').value = EF.from; $('#ef-to').value = EF.to; entryRows();
+			};
+		});
+		$('#ef-reset').onclick = function () { EF = { from: '', to: '', field: '', type: '', dev: '', crop: '', q: '', sort: 'date', dir: 'desc' }; bindEfilter(); entryRows(); };
+		$('#ef-pdf').onclick = function () { openPdf({ from: EF.from, to: EF.to, field_id: EF.field, type: EF.type, device_id: EF.dev, crop: EF.crop, q: EF.q }); };
+	}
+	function openPdf(p) {
+		var q = Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k] || ''); });
+		q.push('_wpnonce=' + encodeURIComponent(C.nonce));
+		window.open(C.rest + '/farms/' + state.farm.id + '/pdf?' + q.join('&'), '_blank');
+	}
+	function entryRows() {
+		var list = efFiltered(), tb = $('#e-rows'); if (!tb) return;
+		tb.innerHTML = list.map(function (e) {
+			return '<tr><td>' + fmtDate(e.entry_date) + (e.created_at ? '<br><small>' + esc(String(e.created_at).slice(11, 16)) + ' Uhr</small>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + '</td><td>' + esc(e.product) + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + (state.farm.role === 'owner' ? '<button class="fb-btn del" data-id="' + e.id + '">×</button>' : '') + '</td></tr>';
+		}).join('') || '<tr><td colspan="5">' + (state.entries.length ? 'Keine Einträge für diese Filter.' : 'Noch keine Einträge.') + '</td></tr>';
+		var c = $('#ef-count'); if (c) c.textContent = '· ' + list.length + (list.length === state.entries.length ? '' : ' von ' + state.entries.length) + ' Einträge';
+		tb.querySelectorAll('.fb-btn.del').forEach(function (b) { b.onclick = function () { if (confirm('Eintrag löschen?')) api('/farms/' + state.farm.id + '/entries/' + b.dataset.id, { method: 'DELETE' }).then(load); }; });
 	}
 
 	/* ---------- Assistenten im Eintragsformular (erweiterbar: weitere Einträge in ASSISTANTS) ---------- */
@@ -651,13 +715,39 @@
 	/* ---------- Export ---------- */
 	function viewExport() {
 		var y = new Date().getFullYear();
-		$('#fb-body').innerHTML = '<div style="max-width:420px"><div class="fb-grid2"><div><label>Von</label><input type="date" id="x-from" value="' + y + '-01-01"></div><div><label>Bis</label><input type="date" id="x-to" value="' + today() + '"></div></div>' +
+		var crops = {}; state.entries.forEach(function (e) { if (e.crop) crops[e.crop] = 1; });
+		$('#fb-body').innerHTML = '<div style="max-width:460px"><div class="fb-quick"><button type="button" class="fb-btn sec" data-x="year">Dieses Jahr</button><button type="button" class="fb-btn sec" data-x="last">Letztes Jahr</button><button type="button" class="fb-btn sec" data-x="30">Letzte 30 Tage</button></div>' +
+			'<div class="fb-grid2"><div><label>Von</label><input type="date" id="x-from" value="' + y + '-01-01"></div><div><label>Bis</label><input type="date" id="x-to" value="' + today() + '"></div></div>' +
 			'<label>Fläche</label><select id="x-field"><option value="">alle</option>' + state.fields.map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join('') + '</select>' +
-			'<label>Tätigkeit</label><select id="x-type"><option value="">alle</option>' + opt(TYPES) + '</select>' +
-			'<button class="fb-btn" id="x-go">PDF erstellen</button></div>';
+			'<label>Tätigkeit</label><select id="x-type"><option value="">alle</option><option value="__psm">nur Pflanzenschutz + Pflanzenstärkung (Spritznachweis)</option>' + opt(TYPES) + '</select>' +
+			'<label>Gerät</label><select id="x-dev"><option value="">alle</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + '</select>' +
+			'<label>Kultur</label><select id="x-crop"><option value="">alle</option>' + Object.keys(crops).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select>' +
+			'<label>Suche (Mittel, Bemerkung)</label><input id="x-q">' +
+			'<p id="x-count" class="fb-ahint"></p><button class="fb-btn" id="x-go">PDF erstellen</button></div>';
+		var cnt = function () {
+			var t = $('#x-type').value, n = state.entries.filter(function (e) {
+				var q = $('#x-q').value.toLowerCase();
+				return (!$('#x-from').value || e.entry_date >= $('#x-from').value) && (!$('#x-to').value || e.entry_date <= $('#x-to').value) &&
+					(!$('#x-field').value || String(e.field_id) === $('#x-field').value) &&
+					(!t || (t === '__psm' ? (e.type === 'pflanzenschutz' || e.type === 'pflanzenstaerkung') : e.type === t)) &&
+					(!$('#x-dev').value || String(e.device_id) === $('#x-dev').value) && (!$('#x-crop').value || e.crop === $('#x-crop').value) &&
+					(!q || [e.product, e.reg_nr, e.notes, e.reason].join(' ').toLowerCase().indexOf(q) >= 0);
+			}).length;
+			$('#x-count').textContent = n + ' Einträge kommen ins PDF.';
+		};
+		['x-from', 'x-to', 'x-field', 'x-type', 'x-dev', 'x-crop', 'x-q'].forEach(function (id) { $('#' + id).oninput = $('#' + id).onchange = cnt; });
+		root.querySelectorAll('[data-x]').forEach(function (b) {
+			b.onclick = function () {
+				var k = b.dataset.x, t = today();
+				if (k === 'year') { $('#x-from').value = y + '-01-01'; $('#x-to').value = t; }
+				else if (k === 'last') { $('#x-from').value = (y - 1) + '-01-01'; $('#x-to').value = (y - 1) + '-12-31'; }
+				else { $('#x-from').value = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10); $('#x-to').value = t; }
+				cnt();
+			};
+		});
+		cnt();
 		$('#x-go').onclick = function () {
-			var q = ['from=' + $('#x-from').value, 'to=' + $('#x-to').value, 'field_id=' + $('#x-field').value, 'type=' + $('#x-type').value, '_wpnonce=' + encodeURIComponent(C.nonce)].join('&');
-			window.open(C.rest + '/farms/' + state.farm.id + '/pdf?' + q, '_blank');
+			openPdf({ from: $('#x-from').value, to: $('#x-to').value, field_id: $('#x-field').value, type: $('#x-type').value, device_id: $('#x-dev').value, crop: $('#x-crop').value, q: $('#x-q').value });
 		};
 	}
 })();
