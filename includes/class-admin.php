@@ -11,7 +11,7 @@ class Feldbuch_Admin {
 	}
 
 	public static function menu() {
-		add_options_page( 'Feldbuch', 'Feldbuch', 'manage_options', 'feldbuch', array( __CLASS__, 'page' ) );
+		add_options_page( 'agridoc', 'agridoc', 'manage_options', 'feldbuch', array( __CLASS__, 'page' ) );
 	}
 
 	public static function page() {
@@ -49,7 +49,7 @@ class Feldbuch_Admin {
 		$farms = $wpdb->get_results( 'SELECT f.*, (SELECT COUNT(*) FROM ' . Feldbuch_DB::t( 'field' ) . ' x WHERE x.farm_id=f.id) AS fields FROM ' . Feldbuch_DB::t( 'farm' ) . ' f ORDER BY f.name' );
 		?>
 		<div class="wrap">
-			<h1>Feldbuch</h1>
+			<h1><img src="<?php echo esc_url( FELDBUCH_URL . 'assets/agridoc-icon-256.png' ); ?>" alt="" style="width:36px;height:36px;vertical-align:middle;margin-right:8px">agridoc <small style="font-weight:400;font-size:.6em;color:#646970">Dokumentation leicht gemacht</small></h1>
 			<?php echo $msg ? '<div class="notice notice-success"><p>' . esc_html( $msg ) . '</p></div>' : ''; ?>
 			<?php if ( Feldbuch_Identity::copy_suspected() ) : ?>
 				<div class="notice notice-warning"><p><strong>Diese Installation läuft unter einer anderen Adresse als bei der Einrichtung.</strong>
