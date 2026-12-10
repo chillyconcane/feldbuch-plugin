@@ -133,3 +133,6 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-alist{max-height:50vh}
 @media(max-width:760px){.fb-tabs button.on::before{left:10px;right:10px;top:auto;bottom:2px;width:auto;height:3px;border-radius:3px}}
 .fb-app label.fb-photo{display:inline-block;width:auto;text-transform:none;letter-spacing:0;font-size:1rem;margin-left:6px;vertical-align:top}
+.fb-filter>.fb-accbody small,.fb-filter summary small{font-weight:400;color:var(--mut)}
+.fb-quick{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.fb-quick .fb-btn{margin-top:0;padding:8px 14px;font-size:.92rem}
