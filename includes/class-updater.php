@@ -13,16 +13,24 @@ class Feldbuch_Updater {
 	const TRANSIENT = 'feldbuch_latest_release';
 
 	public static function init() {
+		add_action( 'load-update-core.php', array( __CLASS__, 'maybe_flush' ) );
 		add_filter( 'pre_set_site_transient_update_plugins', array( __CLASS__, 'check' ) );
 		add_filter( 'plugins_api', array( __CLASS__, 'info' ), 10, 3 );
 		add_filter( 'upgrader_source_selection', array( __CLASS__, 'fix_folder' ), 10, 4 );
+	}
+
+	/** "Erneut prüfen" in WordPress (force-check) vergisst auch den zwischengespeicherten Release. */
+	public static function maybe_flush() {
+		if ( isset( $_GET['force-check'] ) && current_user_can( 'update_plugins' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			delete_site_transient( self::TRANSIENT );
+		}
 	}
 
 	private static function basename() {
 		return plugin_basename( FELDBUCH_DIR . 'feldbuch.php' );
 	}
 
-	/** Neuestes Release (12 h zwischengespeichert), oder null. */
+	/** Neuestes Release (1 h zwischengespeichert), oder null. */
 	private static function latest() {
 		$rel = get_site_transient( self::TRANSIENT );
 		if ( false === $rel ) {
@@ -42,7 +50,7 @@ class Feldbuch_Updater {
 					);
 				}
 			}
-			set_site_transient( self::TRANSIENT, $rel, 12 * HOUR_IN_SECONDS );
+			set_site_transient( self::TRANSIENT, $rel, HOUR_IN_SECONDS );
 		}
 		return empty( $rel ) ? null : $rel;
 	}
