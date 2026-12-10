@@ -50,6 +50,12 @@ class Feldbuch_Access {
 			}
 			return;
 		}
+		// Beitrittsseite einer Einladung: auch für Besucher sichtbar (Anmeldung bzw. Konto erstellen dort).
+		if ( isset( $_GET[ Feldbuch_Invite::PARAM ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			nocache_headers();
+			header( 'Referrer-Policy: no-referrer' );
+			return;
+		}
 		if ( is_page() && in_array( (int) get_queried_object_id(), self::app_page_ids(), true ) && apply_filters( 'feldbuch_login_required', true ) ) {
 			wp_safe_redirect( wp_login_url( get_permalink() ) );
 			exit;

@@ -51,6 +51,7 @@ class Feldbuch_REST {
 		$r( '/farms/(?P<id>\d+)/devices/(?P<did>\d+)', 'DELETE', array( __CLASS__, 'device_delete' ), array( __CLASS__, 'perm_owner' ), $farm );
 		$r( '/farms/(?P<id>\d+)/devices/(?P<did>\d+)/maintenance', 'POST', array( __CLASS__, 'maintenance_add' ), array( __CLASS__, 'perm_write' ), $farm );
 
+		Feldbuch_Invite::routes( $r, $farm );
 		Feldbuch_Planning::routes( $r, $farm );
 		Feldbuch_Assistant::routes( $r, $farm );
 
@@ -113,7 +114,7 @@ class Feldbuch_REST {
 			return new WP_Error( 'feldbuch_name', 'Betriebsname fehlt.', array( 'status' => 400 ) );
 		}
 		if ( ! current_user_can( 'manage_options' ) ) {
-			$max = (int) apply_filters( 'feldbuch_max_farms_per_user', 1 );
+			$max = (int) apply_filters( 'feldbuch_max_owned_farms', (int) apply_filters( 'feldbuch_max_farms_per_user', 1 ), get_current_user_id() );
 			if ( Feldbuch_DB::owned_count( get_current_user_id() ) >= $max ) {
 				return new WP_Error( 'feldbuch_limit', 'Du hast bereits die erlaubte Anzahl an Betrieben angelegt.', array( 'status' => 403 ) );
 			}

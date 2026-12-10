@@ -136,10 +136,47 @@
 	}
 
 	/* ---------- Start ---------- */
-	api('/farms').then(function (f) {
-		state.farms = f;
-		if (f.length) { state.farm = f[0]; load(); } else renderNoFarm();
-	}).catch(function (e) { root.innerHTML = '<p>' + esc(e.message) + '</p>'; });
+	function start(prefId) {
+		api('/farms').then(function (f) {
+			state.farms = f;
+			var pick = prefId && f.filter(function (x) { return x.id === prefId; })[0];
+			if (f.length) { state.farm = pick || f[0]; load(); } else renderNoFarm();
+		}).catch(function (e) { root.innerHTML = '<p>' + esc(e.message) + '</p>'; });
+	}
+	if (C.join) renderJoin(); else start();
+
+	/* ---------- Beitritt per Einladung (QR/Link) ---------- */
+	function joinCard(inner) { root.innerHTML = '<div class="fb-join">' + (C.icon ? '<img class="fb-join-logo" src="' + esc(C.icon) + '" alt="agridoc">' : '') + inner + '</div>'; }
+	function renderJoin() {
+		joinCard('<p>Einladung wird geprüft …</p>');
+		api('/invites/' + encodeURIComponent(C.join)).then(function (inv) {
+			var who = '<h2>Einladung zu ' + esc(inv.farm) + '</h2><p>Du wurdest als <strong>' + esc(MROLES[inv.role] || inv.role) + '</strong> eingeladen.</p>';
+			if (C.loggedIn) {
+				if (inv.member) { joinCard(who + '<p>Du bist bereits Mitglied dieses Betriebs. Es wird nichts geändert.</p><a class="fb-btn" href="' + esc(C.appUrl) + '">Zu agridoc</a>'); return; }
+				joinCard(who + '<div id="fb-msg" class="fb-msg" style="display:none"></div><div class="fb-join-btns"><button class="fb-btn" id="j-yes">Beitreten</button><button class="fb-btn sec" id="j-no">Ablehnen</button></div>');
+				$('#j-yes').onclick = function () {
+					this.disabled = true;
+					api('/invites/' + encodeURIComponent(C.join) + '/accept', { method: 'POST' }).then(function (r) {
+						history.replaceState(null, '', C.appUrl); C.join = ''; root.innerHTML = '<p>agridoc wird geladen …</p>'; start(r.farm_id);
+					}).catch(function (e) { $('#j-yes').disabled = false; msg(e.message, true); });
+				};
+				$('#j-no').onclick = function () { history.replaceState(null, '', C.appUrl); C.join = ''; root.innerHTML = '<p>agridoc wird geladen …</p>'; start(); };
+				return;
+			}
+			joinCard(who + '<div id="fb-msg" class="fb-msg" style="display:none"></div>' +
+				'<a class="fb-btn" href="' + esc(C.loginUrl) + '">Anmelden</a>' +
+				'<hr><strong>Noch kein Konto?</strong><label>Name</label><input id="j-name" autocomplete="name"><label>E-Mail</label><input id="j-mail" type="email" autocomplete="email"><label>Passwort (mindestens 10 Zeichen)</label><input id="j-pw" type="password" autocomplete="new-password">' +
+				'<button class="fb-btn" id="j-reg">Konto erstellen und beitreten</button>');
+			$('#j-reg').onclick = function () {
+				var b = this; b.disabled = true;
+				api('/invites/' + encodeURIComponent(C.join) + '/register', { method: 'POST', body: { name: $('#j-name').value, email: $('#j-mail').value, password: $('#j-pw').value } })
+					.then(function () { location.reload(); })
+					.catch(function (e) { b.disabled = false; msg(e.message, true); });
+			};
+		}).catch(function (e) {
+			joinCard('<h2>Einladung</h2><p>' + esc(e.message) + '</p>' + (C.loggedIn ? '<a class="fb-btn" href="' + esc(C.appUrl) + '">Zu agridoc</a>' : ''));
+		});
+	}
 
 	function renderNoFarm() {
 		root.innerHTML = '<div class="fb-msg">Du bist noch keinem Betrieb zugeordnet.</div>' + (C.canCreate
@@ -191,9 +228,10 @@
 			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichne unten in der Karte ein Polygon (Symbol links in der Karte) oder importiere deine Flächen.' : '') + '</p>') + '</div>' +
 			'</div>' +
 			'<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
-			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="bm">basemap.at</button><button type="button" data-b="grau">Grau</button><button type="button" data-b="ortho">Orthofoto AT</button><button type="button" id="fb-kat" title="Grundstücksgrenzen und Nutzungsflächen (Katastralmappe, BEV), ab Zoomstufe 13">Grundstücke</button>' + (w ? '<button type="button" id="fb-parcel" title="Rechtsklick auf die Karte übernimmt das Grundstück an dieser Stelle. Am Handy: dieser Knopf nimmt die Kartenmitte.">Grundstück in der Mitte</button>' : '') + '</div></div>' +
+			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="bm">basemap.at</button><button type="button" data-b="grau">Grau</button><button type="button" data-b="ortho">Orthofoto AT</button><button type="button" id="fb-kat" title="Grundstücksgrenzen und Nutzungsflächen (Katastralmappe, BEV), ab Zoomstufe 13">Grundstücke</button>' + (w ? '<button type="button" id="fb-parcel" title="Schaltet den Wahlmodus ein: Tippe oder klicke auf ein Grundstück, dann „Übernehmen“. Rechtsklick übernimmt das Grundstück direkt.">Grundstück wählen</button>' : '') + '</div>' +
+			(w ? '<div id="fb-pick" class="fb-pick" style="display:none"><span id="fb-pick-info">Tippe auf ein Grundstück (nur Österreich).</span><button type="button" class="fb-btn" id="fb-pick-ok" disabled>Übernehmen</button><button type="button" class="fb-btn sec" id="fb-pick-no">Abbrechen</button></div>' : '') + '</div>' +
 			'<div id="fb-map" class="fb-map"></div>' + (w ? '<div class="fb-row fb-below"><div class="fb-col">' +
-			'<div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen oder ein Grundstück mit Rechtsklick übernehmen (Österreich), dann Daten ergänzen.</small></p>' +
+			'<div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen oder ein Grundstück mit „Grundstück wählen“ oder per Rechtsklick übernehmen (Österreich), dann Daten ergänzen.</small></p>' +
 				'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
 				'<label>Schlag-/Feldstücksnr. (optional)</label><input id="f-ref">' +
 				'<div class="fb-grid3"><div><label>Land</label><select id="f-country">' + countryOpts(true) + '</select></div><div><label>Bio-Status</label><select id="f-org">' + opt(ORGANIC) + '</select></div><div><label>Bio seit</label><input type="date" id="f-orgs"></div></div>' +
@@ -283,6 +321,47 @@
 		map.on(L.Draw.Event.EDITED, function () { drawn.eachLayer(function (l) { tmpGeo = l.toGeoJSON().geometry; }); });
 		map.on(L.Draw.Event.DELETED, function () { if (!drawn.getLayers().length) tmpGeo = null; });
 		tmpGeo = null;
+		initParcelPick();
+	}
+
+	/* Grundstück aus dem Kataster übernehmen: Wahlmodus (Tippen/Klicken, dann Übernehmen) oder Rechtsklick direkt. */
+	function initParcelPick() {
+		var btn = $('#fb-parcel'), bar = $('#fb-pick'); if (!btn || !bar) return;
+		var on = false, pick = null, layer = null, seq = 0, mapEl = map.getContainer();
+		function clearPick() { if (layer) { map.removeLayer(layer); layer = null; } pick = null; $('#fb-pick-ok').disabled = true; }
+		function setMode(v) {
+			on = v; btn.classList.toggle('on', v); bar.style.display = v ? '' : 'none'; mapEl.style.cursor = v ? 'crosshair' : '';
+			if (!v) clearPick(); else $('#fb-pick-info').textContent = 'Tippe auf ein Grundstück (nur Österreich).';
+		}
+		function lookup(ll) {
+			var n = ++seq;
+			return api('/farms/' + state.farm.id + '/parcel?lat=' + ll.lat + '&lng=' + ll.lng).then(function (r) { return n === seq ? r : null; });
+		}
+		function take(r) {
+			if (!r) return;
+			drawn.clearLayers();
+			var g = L.geoJSON(r.geometry, { style: { color: '#3388ff', weight: 3 } }); drawn.addLayer(g);
+			tmpGeo = r.geometry;
+			var nm = $('#f-name'); if (nm && !nm.value && (r.kg || r.gnr)) nm.value = 'KG ' + r.kg + ' · GNr ' + r.gnr;
+			map.fitBounds(g.getBounds().pad(0.2));
+			msg('Grundstück übernommen. Daten ergänzen und speichern.');
+		}
+		btn.onclick = function () { setMode(!on); };
+		$('#fb-pick-no').onclick = function () { setMode(false); };
+		$('#fb-pick-ok').onclick = function () { if (pick) { var r = pick; setMode(false); take(r); } };
+		map.on('click', function (e) {
+			if (!on) return; /* im normalen Modus übernimmt ein Linksklick nichts */
+			$('#fb-pick-info').textContent = 'Suche Grundstück …'; $('#fb-pick-ok').disabled = true;
+			lookup(e.latlng).then(function (r) {
+				if (!r) return;
+				clearPick(); pick = r;
+				layer = L.geoJSON(r.geometry, { style: { color: '#e8710a', weight: 3, fillOpacity: 0.25 }, interactive: false }).addTo(map);
+				$('#fb-pick-info').textContent = 'Grundstück KG ' + r.kg + ' · GNr ' + r.gnr + ' ausgewählt.'; $('#fb-pick-ok').disabled = false;
+			}).catch(function (er) { clearPick(); $('#fb-pick-info').textContent = er.message; });
+		});
+		map.on('contextmenu', function (e) {
+			lookup(e.latlng).then(take).catch(function (er) { msg(er.message, true); });
+		});
 	}
 
 	/* Kennung (Betriebsnummer) der Fläche: nur zur Auswahl anzeigen, wenn es mehrere passende gibt; bei genau einer wird sie automatisch verwendet. */
@@ -786,15 +865,53 @@
 			'<ul class="fb-list">' + (list || '<li style="cursor:default">Noch keine Kennungen.</li>') + '</ul>' +
 			(own ? '<div class="fb-grid3"><div><label>Land</label><select id="i-country">' + countryOpts(false) + '</select></div><div><label>Art</label><select id="i-kind">' + opt(IDKINDS) + '</select></div><div><label>Nummer</label><input id="i-num"></div></div><button class="fb-btn" id="i-add">Kennung hinzufügen</button>' : '') +
 			(own ? '<hr><strong>Mitglieder</strong><p><small>Inhaber dürfen alles. Mitarbeiter erfassen und ändern, aber nichts löschen. „Nur lesen“ sieht alles, ändert nichts. Die Person braucht bereits ein Konto.</small></p><div id="b-members">…</div>' +
-				'<div class="fb-grid3"><div><label>E-Mail</label><input id="m-mail" type="email"></div><div><label>Rolle</label><select id="m-role"><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div></div><button class="fb-btn" id="m-add">Mitglied hinzufügen</button>' : '') +
+				'<div class="fb-grid3"><div><label>E-Mail</label><input id="m-mail" type="email"></div><div><label>Rolle</label><select id="m-role"><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div></div><button class="fb-btn" id="m-add">Mitglied hinzufügen</button>' +
+				'<hr><strong>Einladung per QR-Code oder Link</strong><p><small>Die Person scannt den Code, meldet sich an (oder erstellt ein Konto) und ist danach Mitglied. Eine Einladung gilt höchstens 3 Tage.</small></p>' +
+				'<div class="fb-grid3"><div><label>Rolle</label><select id="v-role"><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div><div><label>Gültig</label><select id="v-days"><option value="3">3 Tage</option><option value="1">1 Tag</option></select></div><div><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="v-once" style="width:auto"> nur einmal gültig</label></div></div>' +
+				'<button class="fb-btn" id="v-new">Einladung erstellen</button><div id="v-out"></div><div id="v-list"></div>' : '') +
 			'</div></div>';
 		if (!own) return;
-		memberList();
+		memberList(); inviteList();
+		$('#v-new').onclick = function () {
+			var b = this; b.disabled = true;
+			api('/farms/' + state.farm.id + '/invites', { method: 'POST', body: { role: $('#v-role').value, days: +$('#v-days').value, single_use: $('#v-once').checked } }).then(function (r) {
+				b.disabled = false; showInvite(r); inviteList();
+			}).catch(function (e) { b.disabled = false; msg(e.message, true); });
+		};
 		$('#m-add').onclick = function () { api('/farms/' + state.farm.id + '/members', { method: 'POST', body: { email: $('#m-mail').value, role: $('#m-role').value } }).then(function (r) { $('#m-mail').value = ''; msg(r.message || 'Gespeichert.'); memberList(); }).catch(function (e) { msg(e.message, true); }); };
 		$('#b-country').value = state.settings.country || 'AT'; $('#i-country').value = state.settings.country || 'AT';
 		$('#b-country').onchange = function () { api('/farms/' + state.farm.id + '/settings', { method: 'POST', body: { country: this.value } }).then(load); };
 		$('#i-add').onclick = function () { api('/farms/' + state.farm.id + '/idents', { method: 'POST', body: { country: $('#i-country').value, kind: $('#i-kind').value, number: $('#i-num').value } }).then(load).catch(function (e) { msg(e.message, true); }); };
 		root.querySelectorAll('.fb-btn.del').forEach(function (b) { b.onclick = function () { if (confirm('Kennung entfernen?')) api('/farms/' + state.farm.id + '/idents/' + b.dataset.id, { method: 'DELETE' }).then(load); }; });
+	}
+
+	/* QR-Code lokal im Browser erzeugen (kleine Bibliothek unter assets/vendor/qrcode, keine externen Dienste). */
+	function qrSvg(text) {
+		var q = window.qrcode(0, 'M'); q.addData(text); q.make();
+		return q.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
+	}
+	function showInvite(r) {
+		var box = $('#v-out'); if (!box) return;
+		box.innerHTML = '<div class="fb-qr"><div class="fb-qr-img" aria-label="QR-Code der Einladung">' + qrSvg(r.url) + '</div>' +
+			'<p><small>' + esc(MROLES[r.role] || r.role) + ' · gültig bis ' + esc(fmtWhen(r.expires_at)) + '. Dieser Link wird nur jetzt angezeigt.</small></p>' +
+			'<input id="v-url" readonly value="' + esc(r.url) + '"><div class="fb-join-btns"><button class="fb-btn sec" id="v-copy" type="button">Link kopieren</button>' +
+			(navigator.share ? '<button class="fb-btn" id="v-share" type="button">Teilen</button>' : '') + '</div></div>';
+		$('#v-copy').onclick = function () {
+			var i = $('#v-url'); i.select();
+			(navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).catch(function () { document.execCommand('copy'); }).then(function () { msg('Link kopiert.'); });
+		};
+		var sh = $('#v-share'); if (sh) sh.onclick = function () { navigator.share({ title: 'Einladung zu agridoc', url: r.url }).catch(function () {}); };
+	}
+	function fmtWhen(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+	function inviteList() {
+		var box = $('#v-list'); if (!box) return;
+		api('/farms/' + state.farm.id + '/invites').then(function (r) {
+			if (!r.invites.length) { box.innerHTML = ''; return; }
+			box.innerHTML = '<p><strong>Offene Einladungen</strong></p><ul class="fb-list">' + r.invites.map(function (i) {
+				return '<li style="cursor:default"><span>' + esc(MROLES[i.role] || i.role) + '<br><small>gültig bis ' + esc(fmtWhen(i.expires_at)) + (i.single_use ? ' · einmalig' : '') + (i.used_count ? ' · ' + i.used_count + ' beigetreten' : '') + '</small></span><button class="fb-btn sec v-del" data-id="' + i.id + '">Widerrufen</button></li>';
+			}).join('') + '</ul>';
+			box.querySelectorAll('.v-del').forEach(function (b) { b.onclick = function () { api('/farms/' + state.farm.id + '/invites/' + b.dataset.id, { method: 'DELETE' }).then(function () { var o = $('#v-out'); if (o) o.innerHTML = ''; inviteList(); }).catch(function (e) { msg(e.message, true); }); }; });
+		}).catch(function () {});
 	}
 
 	var MROLES = { owner: 'Inhaber', worker: 'Mitarbeiter', viewer: 'Nur lesen' };

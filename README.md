@@ -52,6 +52,12 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Nutzer ohne Admin-Rechte sehen die WordPress-Werkzeugleiste nicht (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar', '__return_false' )`).
 
+## 0.14.0 – Einladung per QR-Code, Grundstück wählen
+
+- **Einladung:** Inhaber erstellen im Tab Betrieb eine Einladung (Rolle Mitarbeiter oder „Nur lesen“, 1 oder 3 Tage gültig, höchstens 3 Tage, optional nur einmal gültig) und zeigen den QR-Code oder teilen den Link. Die Person scannt, meldet sich an oder erstellt direkt auf der Beitrittsseite ein Konto (nur mit gültiger Einladung, Rolle Abonnent ohne Backend-Zugriff) und tritt bei oder lehnt ab. Offene Einladungen lassen sich widerrufen. Der Link steht nur beim Erstellen im Klartext zur Verfügung, in der Datenbank liegt nur der Hash. Beitritt und Konto-Erstellung sind auf 10 Versuche pro Stunde begrenzt. Der QR-Code wird lokal im Browser erzeugt (qrcode-generator, MIT).
+- **Karte:** Neuer Knopf „Grundstück wählen“: Modus einschalten, auf ein Grundstück tippen oder klicken, „Übernehmen“. Auch am Handy und Tablet nutzbar. Rechtsklick übernimmt weiter direkt, Linksklick im normalen Modus nichts.
+- **Erweiterungspunkte (Filter):** `feldbuch_max_owned_farms` (Standard 1, Argumente: Standardwert, Benutzer-ID; ersetzt `feldbuch_max_farms_per_user`, der als Vorgabewert weiter gilt) und `feldbuch_allow_multiple_owners` (Standard `false`, Argument Betriebs-ID; bei `true` darf eine Einladung die Rolle Inhaber haben). Mit den Standardwerten ändert sich nichts.
+
 ## 0.13.0 – Betriebe, Mitglieder, Karte, Planung
 
 - **Versionen:** Plugin und Theme tragen ab jetzt immer dieselbe Nummer.

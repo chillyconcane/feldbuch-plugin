@@ -11,7 +11,11 @@ class Feldbuch_App {
 	}
 
 	public static function render() {
-		if ( ! is_user_logged_in() ) {
+		$join = isset( $_GET[ Feldbuch_Invite::PARAM ] ) ? sanitize_text_field( wp_unslash( $_GET[ Feldbuch_Invite::PARAM ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! Feldbuch_Invite::valid_token_format( $join ) ) {
+			$join = '';
+		}
+		if ( ! is_user_logged_in() && '' === $join ) {
 			return '<p>Bitte <a href="' . esc_url( wp_login_url( get_permalink() ) ) . '">anmelden</a>, um agridoc zu nutzen.</p>';
 		}
 		$u = FELDBUCH_URL . 'assets/';
@@ -21,13 +25,18 @@ class Feldbuch_App {
 		wp_enqueue_script( 'fb-leaflet', $u . 'vendor/leaflet/leaflet.js', array(), '1.9.4', true );
 		wp_enqueue_script( 'fb-draw', $u . 'vendor/leaflet-draw/leaflet.draw.js', array( 'fb-leaflet' ), '1.0.4', true );
 		wp_enqueue_script( 'fb-shp', $u . 'vendor/shp/shp.min.js', array(), '6', true );
-		wp_enqueue_script( 'fb-app', $u . 'app.js', array( 'fb-draw', 'fb-shp' ), FELDBUCH_VERSION, true );
+		wp_enqueue_script( 'fb-qr', $u . 'vendor/qrcode/qrcode.js', array(), '2.0.4', true );
+		wp_enqueue_script( 'fb-app', $u . 'app.js', array( 'fb-draw', 'fb-shp', 'fb-qr' ), FELDBUCH_VERSION, true );
 		wp_localize_script(
 			'fb-app',
 			'FELDBUCH',
 			array(
 				'rest'        => esc_url_raw( rest_url( Feldbuch_REST::NS ) ),
 				'nonce'       => wp_create_nonce( 'wp_rest' ),
+				'join'        => $join,
+				'loggedIn'    => is_user_logged_in(),
+				'loginUrl'    => wp_login_url( '' !== $join ? add_query_arg( Feldbuch_Invite::PARAM, $join, get_permalink() ) : get_permalink() ),
+				'appUrl'      => esc_url_raw( get_permalink() ),
 				'canCreate'   => current_user_can( 'manage_options' ) || (bool) get_option( 'feldbuch_allow_signup', 0 ),
 				'leafletImgs' => $u . 'vendor/leaflet/images/',
 				'ocr'         => $u . 'vendor/tesseract/',
