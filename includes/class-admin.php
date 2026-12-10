@@ -60,6 +60,8 @@ class Feldbuch_Admin {
 				</form></div>
 			<?php endif; ?>
 			<p>Installations-ID: <code><?php echo esc_html( Feldbuch_Identity::install_id() ); ?></code></p>
+			<?php $us = get_option( 'feldbuch_update_status' ); ?>
+			<p>Version <code><?php echo esc_html( FELDBUCH_VERSION ); ?></code> · Update-Prüfung: <?php echo is_array( $us ) ? esc_html( date_i18n( 'd.m.Y H:i', (int) $us['time'] ) . ' – ' . ( $us['ok'] ? 'neueste Version ' . $us['version'] : 'fehlgeschlagen (' . trim( (string) $us['note'], ' |' ) . ')' ) ) : 'noch nicht erfolgt'; ?></p>
 			<p>Fügen Sie <code>[feldbuch]</code> auf einer Seite ein. Die Seite ist nur für angemeldete Benutzer nutzbar.</p>
 			<form method="post">
 				<?php wp_nonce_field( 'feldbuch_admin' ); ?>
