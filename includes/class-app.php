@@ -32,6 +32,10 @@ class Feldbuch_App {
 				'leafletImgs' => $u . 'vendor/leaflet/images/',
 				'ocr'         => $u . 'vendor/tesseract/',
 				'icon'        => $u . 'agridoc-icon-256.png',
+				'legal'       => array(
+					'imprint' => esc_url( get_option( 'feldbuch_url_imprint', '' ) ),
+					'privacy' => esc_url( get_option( 'feldbuch_url_privacy', '' ) ),
+				),
 			)
 		);
 		return '<div id="feldbuch-app" class="fb-app"><p>agridoc wird geladen …</p></div>';

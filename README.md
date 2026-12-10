@@ -30,7 +30,7 @@ Betriebsdokumentation für die Landwirtschaft (DACH): Flächen (Schläge, Rieden
 - **Ortssuche** in der Flächen-Karte nutzt Nominatim (openstreetmap.org): der Suchtext und die IP-Adresse werden dorthin übertragen, Nutzungsbedingungen und Datenschutzerklärung prüfen.
 - **Kartenkacheln** kommen von Drittanbietern (Esri, basemap.at, OSM): Nutzungsbedingungen und Datenschutzerklärung prüfen (IP-Übertragung an den Kartenanbieter). Alternativ eigenen Tile-Dienst verwenden.
 - **Rechtliche Details** (Pflichtfelder je Land und Sparte, Aufbewahrungsfristen) in `analyse/ANFORDERUNGEN.md` – noch zu verifizieren.
-- Einträge können aktuell gelöscht werden; für Kontrollsicherheit wäre ein Änderungsprotokoll (Audit-Trail) sinnvoll.
+- Einträge werden nie gelöscht (siehe 0.12.0): „Löschen“ graut sie aus, Fehler werden mit einer Berichtigung korrigiert.
 - Import: GeoJSON (WGS84) oder Shapefile-ZIP (mit .prj, wird umgerechnet). Max. 500 Flächen je Import.
 
 ## Lizenz
@@ -51,3 +51,12 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 ### Kennung je Fläche, Werkzeugleiste
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Nutzer ohne Admin-Rechte sehen die WordPress-Werkzeugleiste nicht (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar', '__return_false' )`).
+
+## 0.12.0 – Dokumentationspflichten
+
+- **Pflanzenschutz (EU-DVO 2023/564, seit 1.1.2026):** Zulassungsnummer und EPPO-Code der Kultur sind Pflicht (EPPO wird aus der Kultur vorgeschlagen). Zusätzlich BBCH-Stadium, Uhrzeit und Art der Anwendung. Die Lage der Fläche (Geometrie) wird beim Eintrag mitgespeichert.
+- **Export CSV/JSON** (Tab Export): alle Angaben je Eintrag, maschinenlesbar (Pflicht ab 1.1.2027), inklusive Status und Berichtigungsbezug. Das PDF zeigt zusätzlich EPPO, BBCH, Uhrzeit, Anwendungsart und Lage.
+- **Stickstoff-Jahresrechnung** (Tab Stickstoff): Bedarf je Fläche (selbst eingetragen) gegen ausgebrachten Stickstoff (Düngung in „kg N/ha“), Wirtschaftsdünger-Angaben, PDF. Abschluss bis 31. Jänner, Aufbewahrung 7 Jahre (NAPV). Aufzeichnungshilfe, keine Rechtsberatung.
+- **Einträge werden nie gelöscht:** „Löschen“ graut aus (Entlöschen möglich), „Berichtigen“ legt einen neuen, vorbefüllten Eintrag an und graut den alten aus. Inhalte lassen sich nie ändern. Der Inhalt bleibt als Nachweis (Pflanzenschutz mind. 3 Jahre, Düngung 7 Jahre).
+- **Impressum und Datenschutz:** Links in den Einstellungen (Einstellungen > agridoc), Anzeige unten in der App, Hinweis zu Drittanbietern.
+- Rechtsstand und offene Punkte: nicht verbindlich, Umsetzung 2027 in den Ländern und Bio-Fristen noch klären.

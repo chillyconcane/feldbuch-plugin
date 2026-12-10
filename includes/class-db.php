@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '8';
+	const DB_VERSION = '9';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -100,6 +100,15 @@ class Feldbuch_DB {
 			operator VARCHAR(120) NOT NULL DEFAULT '',
 			weather VARCHAR(190) NOT NULL DEFAULT '',
 			waiting_days SMALLINT NULL,
+			eppo_code VARCHAR(10) NOT NULL DEFAULT '',
+			bbch VARCHAR(10) NOT NULL DEFAULT '',
+			entry_time VARCHAR(5) NOT NULL DEFAULT '',
+			app_type VARCHAR(20) NOT NULL DEFAULT '',
+			geojson LONGTEXT NULL,
+			voided_at DATETIME NULL,
+			voided_by VARCHAR(190) NOT NULL DEFAULT '',
+			corrects_id BIGINT UNSIGNED NULL,
+			superseded_by BIGINT UNSIGNED NULL,
 			notes TEXT NULL,
 			creator_uid CHAR(36) NOT NULL DEFAULT '',
 			creator_name VARCHAR(190) NOT NULL DEFAULT '',
@@ -174,6 +183,30 @@ class Feldbuch_DB {
 			created_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
 			KEY device_id (device_id)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'nbalance' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			farm_id BIGINT UNSIGNED NOT NULL,
+			bal_year SMALLINT NOT NULL,
+			animal_n DECIMAL(12,2) NULL,
+			given_n DECIMAL(12,2) NULL,
+			taken_n DECIMAL(12,2) NULL,
+			notes TEXT NULL,
+			saved_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY farm_year (farm_id,bal_year)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'nneed' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			farm_id BIGINT UNSIGNED NOT NULL,
+			field_id BIGINT UNSIGNED NOT NULL,
+			need_year SMALLINT NOT NULL,
+			need_ha DECIMAL(8,2) NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY field_year (field_id,need_year),
+			KEY farm_id (farm_id)
 		) $c;" );
 
 		self::backfill_uuids();
