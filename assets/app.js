@@ -110,7 +110,7 @@
 			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichnen Sie unten in der Karte ein Polygon (Symbol links in der Karte) oder importieren Sie Ihre Flächen.' : '') + '</p>') + '</div>' +
 			'</div>' +
 			'<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
-			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="ortho">Orthofoto AT</button></div></div>' +
+			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="bm">basemap.at</button><button type="button" data-b="grau">Grau</button><button type="button" data-b="ortho">Orthofoto AT</button><button type="button" id="fb-kat" title="Grundstücksgrenzen und Nutzungsflächen (Katastralmappe, BEV), ab Zoomstufe 13">Grundstücke</button></div></div>' +
 			'<div id="fb-map" class="fb-map"></div>' + (w ? '<div class="fb-row fb-below"><div class="fb-col">' +
 			'<div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen, dann Daten ergänzen.</small></p>' +
 				'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
@@ -156,14 +156,22 @@
 
 	function initMap(w) {
 		var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
-		var ortho = L.tileLayer('https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg', { maxZoom: 19, attribution: 'basemap.at' });
+		var bmA = 'Datenquelle: <a href="https://basemap.at" target="_blank" rel="noopener">basemap.at</a>';
+		var bm = function (l, ext) { return L.tileLayer('https://mapsneu.wien.gv.at/basemap/' + l + '/normal/google3857/{z}/{y}/{x}.' + ext, { maxZoom: 19, attribution: bmA }); };
+		var ortho = bm('bmaporthofoto30cm', 'jpeg');
 		var osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+		var kat = L.tileLayer.wms('https://data.bev.gv.at/geoserver/BEVdataKAT/wms', { layers: 'KAT_DKM_GST-NFL', format: 'image/png', transparent: true, version: '1.3.0', minZoom: 13, maxZoom: 19, attribution: '© <a href="https://www.bev.gv.at" target="_blank" rel="noopener">BEV</a> (CC BY 4.0)' });
 		map = L.map('fb-map', { layers: [sat] }).setView([47.5, 13.5], 7);
-		var bases = { sat: sat, osm: osm, ortho: ortho }, curBase = 'sat';
-		$('#fb-base').querySelectorAll('button').forEach(function (b) {
+		var bases = { sat: sat, osm: osm, ortho: ortho, bm: bm('geolandbasemap', 'png'), grau: bm('bmapgrau', 'png') }, curBase = 'sat';
+		$('#fb-kat').onclick = function () {
+			var on = !map.hasLayer(kat);
+			if (on) { kat.addTo(map); if (map.getZoom() < 13) msg('Grundstücksgrenzen erscheinen ab Zoomstufe 13 (näher heranzoomen).'); } else map.removeLayer(kat);
+			this.classList.toggle('on', on);
+		};
+		$('#fb-base').querySelectorAll('button[data-b]').forEach(function (b) {
 			b.onclick = function () {
 				map.removeLayer(bases[curBase]); curBase = b.dataset.b; map.addLayer(bases[curBase]); bases[curBase].bringToBack();
-				$('#fb-base').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+				$('#fb-base').querySelectorAll('button[data-b]').forEach(function (x) { x.classList.toggle('on', x === b); });
 			};
 		});
 		initSearch();
