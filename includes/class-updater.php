@@ -19,7 +19,17 @@ class Feldbuch_Updater {
 		add_filter( 'plugins_api', array( __CLASS__, 'info' ), 10, 3 );
 		add_filter( 'upgrader_source_selection', array( __CLASS__, 'fix_folder' ), 10, 4 );
 		add_action( 'upgrader_process_complete', array( __CLASS__, 'done' ), 10, 2 );
+		add_filter( 'upgrader_pre_download', array( __CLASS__, 'busy' ), 1 );
+		add_filter( 'upgrader_pre_install', array( __CLASS__, 'busy' ), 1 );
 		add_action( 'admin_notices', array( __CLASS__, 'notice' ) );
+	}
+
+	/** Läuft gerade ein Update, wird nicht mehr bei GitHub nachgefragt (sonst bricht das Update-Fenster bei langsamer Verbindung vorzeitig ab). */
+	private static $updating = false;
+
+	public static function busy( $value = true ) {
+		self::$updating = true;
+		return $value;
 	}
 
 	/** "Erneut prüfen" in WordPress (force-check) vergisst auch den zwischengespeicherten Release. */
@@ -47,6 +57,9 @@ class Feldbuch_Updater {
 		if ( false !== $rel ) {
 			return empty( $rel ) ? null : $rel;
 		}
+		if ( self::$updating ) {
+			return null; // nichts zwischenspeichern: die Prüfung holt der nächste normale Aufruf nach
+		}
 		$rel = self::from_api();
 		if ( ! $rel ) {
 			$rel = self::from_redirect();
@@ -61,7 +74,7 @@ class Feldbuch_Updater {
 	private static function from_api() {
 		$res = wp_remote_get(
 			'https://api.github.com/repos/' . self::REPO . '/releases/latest',
-			array( 'timeout' => 10, 'headers' => array( 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'Feldbuch-Updater' ) )
+			array( 'timeout' => 5, 'headers' => array( 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'Feldbuch-Updater' ) )
 		);
 		if ( is_wp_error( $res ) ) {
 			self::$note = 'API: ' . $res->get_error_message();
@@ -82,7 +95,7 @@ class Feldbuch_Updater {
 
 	/** Ausweichweg ohne API-Limit: github.com/.../releases/latest leitet auf den Tag um. */
 	private static function from_redirect() {
-		$res = wp_remote_head( 'https://github.com/' . self::REPO . '/releases/latest', array( 'timeout' => 10, 'redirection' => 0, 'headers' => array( 'User-Agent' => 'Feldbuch-Updater' ) ) );
+		$res = wp_remote_head( 'https://github.com/' . self::REPO . '/releases/latest', array( 'timeout' => 5, 'redirection' => 0, 'headers' => array( 'User-Agent' => 'Feldbuch-Updater' ) ) );
 		if ( is_wp_error( $res ) ) {
 			self::$note .= ' | Weiterleitung: ' . $res->get_error_message();
 			return null;
@@ -106,7 +119,9 @@ class Feldbuch_Updater {
 			return $transient;
 		}
 		$rel = self::latest();
-		if ( $rel && version_compare( $rel['version'], FELDBUCH_VERSION, '>' ) ) {
+		// Installierte Version von der Platte (WordPress liest sie in "checked"): direkt nach einem Update läuft noch der alte Code mit der alten Konstante, das ergab sonst sofort wieder "Update verfügbar" und man musste zweimal aktualisieren.
+		$installed = isset( $transient->checked[ self::basename() ] ) ? (string) $transient->checked[ self::basename() ] : FELDBUCH_VERSION;
+		if ( $rel && version_compare( $rel['version'], $installed, '>' ) ) {
 			$transient->response[ self::basename() ] = (object) array(
 				'slug'        => 'feldbuch',
 				'plugin'      => self::basename(),
@@ -169,7 +184,7 @@ class Feldbuch_Updater {
 		}
 		$d = file_exists( $file ) ? get_plugin_data( $file, false, false ) : array();
 		update_option( 'feldbuch_updated_notice', array( 'version' => $d['Version'] ?? '', 'time' => time() ), false );
-		delete_site_transient( self::TRANSIENT );
+		// Zwischenspeicher bleibt bestehen: WordPress prüft direkt nach dem Update erneut, das darf nicht auf GitHub warten.
 	}
 
 	public static function notice() {

@@ -52,6 +52,10 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Nutzer ohne Admin-Rechte sehen die WordPress-Werkzeugleiste nicht (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar', '__return_false' )`).
 
+## 0.12.1 – Update-Fenster bricht nicht mehr ab
+
+Das Update muss nicht mehr zweimal ausgeführt werden: Die installierte Version wird von der Platte gelesen, nicht aus dem noch laufenden alten Code. Während eines Plugin-Updates wird nicht mehr bei GitHub nachgefragt (kürzere Wartezeit, Zwischenspeicher bleibt erhalten). Dadurch läuft das Update bis zur Erfolgsmeldung durch.
+
 ## 0.12.0 – Dokumentationspflichten
 
 - **Pflanzenschutz (EU-DVO 2023/564, seit 1.1.2026):** Zulassungsnummer und EPPO-Code der Kultur sind Pflicht (EPPO wird aus der Kultur vorgeschlagen). Zusätzlich BBCH-Stadium, Uhrzeit und Art der Anwendung. Die Lage der Fläche (Geometrie) wird beim Eintrag mitgespeichert.
