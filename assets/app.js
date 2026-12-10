@@ -62,9 +62,9 @@
 	}).catch(function (e) { root.innerHTML = '<p>' + esc(e.message) + '</p>'; });
 
 	function renderNoFarm() {
-		root.innerHTML = '<div class="fb-msg">Sie sind noch keinem Betrieb zugeordnet.</div>' + (C.canCreate
+		root.innerHTML = '<div class="fb-msg">Du bist noch keinem Betrieb zugeordnet.</div>' + (C.canCreate
 			? '<label>Betriebsname</label><input id="fb-fn"><label>Betriebsnummer (optional)</label><input id="fb-fnr"><button class="fb-btn" id="fb-mk">Betrieb anlegen</button>'
-			: '<p>Bitte wenden Sie sich an die Administration, um einem Betrieb zugeordnet zu werden.</p>');
+			: '<p>Bitte wende dich an die Administration, um einem Betrieb zugeordnet zu werden.</p>');
 		var b = $('#fb-mk');
 		if (b) b.onclick = function () {
 			api('/farms', { method: 'POST', body: { name: $('#fb-fn').value, betriebsnummer: $('#fb-fnr').value } })
@@ -107,7 +107,7 @@
 		var w = canWrite();
 		$('#fb-body').innerHTML = '<div class="fb-col fb-above">' +
 			'<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + (f.country ? ' · ' + esc(f.country) : '') + identTxt(f) + '</small></span><span>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? '<br>' + chip(ORGANIC[f.organic], f.organic === 'bio' ? 'good' : 'warn') : '') + '</span></li>'; }).join('') + '</ul>' +
-			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichnen Sie unten in der Karte ein Polygon (Symbol links in der Karte) oder importieren Sie Ihre Flächen.' : '') + '</p>') + '</div>' +
+			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichne unten in der Karte ein Polygon (Symbol links in der Karte) oder importiere deine Flächen.' : '') + '</p>') + '</div>' +
 			'</div>' +
 			'<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
 			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="bm">basemap.at</button><button type="button" data-b="grau">Grau</button><button type="button" data-b="ortho">Orthofoto AT</button><button type="button" id="fb-kat" title="Grundstücksgrenzen und Nutzungsflächen (Katastralmappe, BEV), ab Zoomstufe 13">Grundstücke</button></div></div>' +
@@ -282,6 +282,7 @@
 			'<div id="e-pshint" class="fb-ahint"></div><div class="fb-grid2" id="e-psx"><div><label>Zulassungsnr.</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div></div>' +
 			'<div class="fb-grid2 fb-mid"><div id="e-amtbox"><label>Menge</label><input id="e-amt" inputmode="decimal"><label>Einheit</label><select id="e-unit"></select></div>' +
 			'<div id="e-devbox"><label>Gerät (optional)</label><select id="e-dev"><option value="">kein Gerät</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + '<option value="__new">Neues Gerät anlegen …</option></select>' +
+			'<div id="e-dev2box" style="display:none"><label>Verbunden mit (z. B. Traktor)</label><select id="e-dev2"></select></div>' +
 			'<div id="e-newdev" style="display:none"><label>Name des neuen Geräts</label><input id="e-devname"><label>Art</label><select id="e-devkind">' + opt(DKINDS) + '</select></div>' +
 			'<label>Betriebsstunden</label><input id="e-hours" inputmode="decimal"></div></div>' +
 			'<label>Kultur (leer = von Fläche)</label><input id="e-crop"><label id="e-reasonlbl">Grund</label><input id="e-reason">' +
@@ -304,7 +305,14 @@
 			$('#e-devkind').value = c.dev || 'sonstiges';
 			assistLinks();
 		};
-		$('#e-dev').onchange = function () { $('#e-newdev').style.display = this.value === '__new' ? '' : 'none'; };
+		$('#e-dev').onchange = function () {
+			$('#e-newdev').style.display = this.value === '__new' ? '' : 'none';
+			var d = state.devices.filter(function (x) { return String(x.id) === this.value; }, this)[0], box = $('#e-dev2box'), sel = $('#e-dev2');
+			if (!d) { box.style.display = 'none'; return; }
+			sel.innerHTML = '<option value="">kein zweites Gerät</option>' + state.devices.filter(function (x) { return x.id !== d.id; }).map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '</option>'; }).join('');
+			sel.value = d.linked_id ? String(d.linked_id) : '';
+			box.style.display = state.devices.length > 1 ? '' : 'none';
+		};
 		typ.onchange();
 		var sug = function () {
 			var ids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; }), c = $('#e-crop'), y = +($('#e-date').value || '').slice(0, 4);
@@ -344,7 +352,7 @@
 			if (EF.to && e.entry_date > EF.to) return false;
 			if (EF.field && String(e.field_id) !== EF.field) return false;
 			if (EF.type && e.type !== EF.type) return false;
-			if (EF.dev && String(e.device_id) !== EF.dev) return false;
+			if (EF.dev && String(e.device_id) !== EF.dev && String(e.device2_id) !== EF.dev) return false;
 			if (EF.crop && e.crop !== EF.crop) return false;
 			if (q && [e.product, e.reg_nr, e.notes, e.reason, e.crop].join(' ').toLowerCase().indexOf(q) < 0) return false;
 			return true;
@@ -379,7 +387,7 @@
 	function entryRows() {
 		var list = efFiltered(), tb = $('#e-rows'); if (!tb) return;
 		tb.innerHTML = list.map(function (e) {
-			return '<tr><td>' + fmtDate(e.entry_date) + (e.created_at ? '<br><small>' + esc(String(e.created_at).slice(11, 16)) + ' Uhr</small>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + '</td><td>' + esc(e.product) + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + (state.farm.role === 'owner' ? '<button class="fb-btn del" data-id="' + e.id + '">×</button>' : '') + '</td></tr>';
+			return '<tr><td>' + fmtDate(e.entry_date) + (e.created_at ? '<br><small>' + esc(String(e.created_at).slice(11, 16)) + ' Uhr</small>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + '</td><td>' + esc(e.product) + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.device2_name ? ' + ' + esc(e.device2_name) : '') + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + (state.farm.role === 'owner' ? '<button class="fb-btn del" data-id="' + e.id + '">×</button>' : '') + '</td></tr>';
 		}).join('') || '<tr><td colspan="5">' + (state.entries.length ? 'Keine Einträge für diese Filter.' : 'Noch keine Einträge.') + '</td></tr>';
 		var c = $('#ef-count'); if (c) c.textContent = '· ' + list.length + (list.length === state.entries.length ? '' : ' von ' + state.entries.length) + ' Einträge';
 		tb.querySelectorAll('.fb-btn.del').forEach(function (b) { b.onclick = function () { if (confirm('Eintrag löschen?')) api('/farms/' + state.farm.id + '/entries/' + b.dataset.id, { method: 'DELETE' }).then(load); }; });
@@ -460,7 +468,7 @@
 			'<div class="fb-grid2"><div><label>Kultur</label><input id="as-crop" list="as-crops" autocomplete="off" placeholder="z. B. Wein, Kartoffel"><datalist id="as-crops"></datalist></div>' +
 			'<div><label>Schädling / Krankheit / Unkraut (optional)</label><input id="as-pest" list="as-pests" autocomplete="off" placeholder="z. B. Mehltau"><datalist id="as-pests"></datalist></div></div>' +
 			'<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="as-bio" style="width:auto"' + (bioFld ? ' checked' : '') + '> nur Bio-Produkte laut BAES' + (bioFld ? ' <small>(voreingestellt: ' + esc(why) + '; Haken entfernen zum Abschalten)</small>' : '') + '</label>' +
-			'<button type="button" class="fb-btn sec" id="as-go">Mittel suchen</button> <label class="fb-btn sec fb-photo" title="Das Foto wird nur auf Ihrem Gerät ausgewertet">Etikett fotografieren<input type="file" id="as-photo" accept="image/*" capture="environment" hidden></label>' +
+			'<button type="button" class="fb-btn sec" id="as-go">Mittel suchen</button> <label class="fb-btn sec fb-photo" title="Das Foto wird nur auf deinem Gerät ausgewertet">Etikett fotografieren<input type="file" id="as-photo" accept="image/*" capture="environment" hidden></label>' +
 			'<div id="as-ocr" class="fb-ahint"></div><div id="as-res"></div></div>';
 		function sugg(inp, list, type) {
 			var t; inp.oninput = function () {
@@ -500,7 +508,7 @@
 		function showResults(r, heading, crop, pest) {
 			var stand = String(r.at || '').replace(/^(\d+)-(\d+)-(\d+) (\d+:\d+).*$/, '$3.$2.$1 $4 Uhr');
 			var h = '<p><strong>' + heading + ' (Stand ' + esc(stand) + '):</strong></p>';
-			if (!r.items.length) h += '<p>Keine freigegebenen Mittel gefunden. Prüfen Sie die Schreibweise oder lassen Sie den Schädling weg.</p>';
+			if (!r.items.length) h += '<p>Keine freigegebenen Mittel gefunden. Prüfe die Schreibweise oder lass den Schädling weg.</p>';
 			else h += '<ul class="fb-alist">' + r.items.map(function (m, i) {
 				return '<li><div><strong>' + esc(m.name) + '</strong> <small>Zul.-Nr. ' + esc(m.reg_nr) + (m.actives.length ? ' · ' + esc(m.actives.join(', ')) : '') + (m.expiry ? ' · bis ' + esc(m.expiry) : '') + '</small>' + (m.bio ? ' ' + chip('Bio-Produkt laut BAES', 'good') : '') + '</div><button type="button" class="fb-btn sec" data-i="' + i + '">Übernehmen</button></li>';
 			}).join('') + '</ul>' + (r.total > r.items.length ? '<p><small>' + r.total + ' Treffer, die ersten ' + r.items.length + ' werden angezeigt. Bitte Suche einschränken.</small></p>' : '');
@@ -547,7 +555,7 @@
 		var body = { type: $('#e-type').value, entry_date: $('#e-date').value, field_ids: ids, product: $('#e-product').value, reg_nr: $('#e-reg').value, waiting_days: $('#e-wait').value, unit: $('#e-amtbox').style.display === 'none' ? '' : $('#e-unit').value, amount_per_ha: $('#e-amtbox').style.display === 'none' ? '' : $('#e-amt').value, crop: $('#e-crop').value, reason: $('#e-reason').value, operator: $('#e-op').value, weather: $('#e-wx').value, notes: $('#e-notes').value };
 		if (!body.crop) delete body.crop;
 		var dv = $('#e-dev').value;
-		if (dv === '__new') { body.device_name = $('#e-devname').value; body.device_kind = $('#e-devkind').value; } else if (dv) body.device_id = +dv;
+		if (dv === '__new') { body.device_name = $('#e-devname').value; body.device_kind = $('#e-devkind').value; } else if (dv) { body.device_id = +dv; if ($('#e-dev2')) body.device2_id = +($('#e-dev2').value || 0); }
 		body.hours = $('#e-hours').value;
 		api('/farms/' + state.farm.id + '/entries', { method: 'POST', body: body }).then(function (r) { load(); setTimeout(function () { msg(r.created + ' Eintrag/Einträge gespeichert.' + (r.warnings && r.warnings.length ? ' Hinweis: ' + r.warnings.join(' ') : ''), !!(r.warnings && r.warnings.length)); }, 400); }).catch(function (e) { msg(e.message, true); });
 	}
@@ -611,7 +619,7 @@
 		var body = rows.map(function (r) {
 			var pv = prev(r), d = pv != null && r.per_ha != null ? r.per_ha - pv : null;
 			return '<tr><td>' + r.year + '</td><td>' + esc(r.field_name) + '</td><td>' + esc(r.crop || planCrop(r.field_id, r.year) || '–') + '</td><td>' + (r.total != null ? fmtNum(r.total, 2) + ' ' + esc((r.unit || '').replace(/\/ha$/, '')) : '–') + '</td><td>' + (r.per_ha != null ? fmtNum(r.per_ha, 2) + ' ' + esc(r.unit) : '–') + '</td><td>' + (d != null ? '<span class="' + (d >= 0 ? 'fb-up' : 'fb-down') + '">' + (d >= 0 ? '+' : '') + fmtNum(d, 2) + '</span>' : '') + '</td></tr>';
-		}).join('') || '<tr><td colspan="6">Keine Ernte-Einträge in diesem Zeitraum. Erfassen Sie Ernten unter „Einträge“ (Tätigkeit „Ernte“) mit Menge und Einheit.</td></tr>';
+		}).join('') || '<tr><td colspan="6">Keine Ernte-Einträge in diesem Zeitraum. Erfasse Ernten unter „Einträge“ (Tätigkeit „Ernte“) mit Menge und Einheit.</td></tr>';
 		$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-base"><button type="button" id="y-prev">‹ früher</button><button type="button" id="y-next">später ›</button></div><small>Erträge ' + y0 + ' bis ' + y1 + ' aus den Ernte-Einträgen (Menge je Fläche).</small></div>' +
 			'<div style="overflow:auto"><table class="fb-table"><thead><tr><th>Jahr</th><th>Fläche</th><th>Kultur</th><th>Menge gesamt</th><th>Ertrag je ha</th><th>zum Vorjahr</th></tr></thead><tbody>' + body + '</tbody></table></div>';
 		$('#y-prev').onclick = function () { state.ertFrom--; viewYields(); };
@@ -625,7 +633,7 @@
 		$('#fb-body').innerHTML = '<div class="fb-row"><div class="fb-col" style="max-width:640px"><strong>' + esc(state.farm.name) + '</strong>' +
 			'<p><small>Betriebsnummer laut Anlage: ' + esc(state.farm.betriebsnummer || '–') + '</small></p>' +
 			'<label>Land des Betriebs</label>' + (own ? '<select id="b-country">' + countryOpts(false) + '</select>' : '<input disabled value="' + esc(COUNTRIES[state.settings.country] || state.settings.country) + '">') +
-			'<hr><strong>Kennungen</strong><p><small>Betriebsnummer, UID oder Bio-Kontrollnummer je Land. Für Flächen im Ausland tragen Sie die dortige Nummer ein.</small></p>' +
+			'<hr><strong>Kennungen</strong><p><small>Betriebsnummer, UID oder Bio-Kontrollnummer je Land. Für Flächen im Ausland trage die dortige Nummer ein.</small></p>' +
 			'<ul class="fb-list">' + (list || '<li style="cursor:default">Noch keine Kennungen.</li>') + '</ul>' +
 			(own ? '<div class="fb-grid3"><div><label>Land</label><select id="i-country">' + countryOpts(false) + '</select></div><div><label>Art</label><select id="i-kind">' + opt(IDKINDS) + '</select></div><div><label>Nummer</label><input id="i-num"></div></div><button class="fb-btn" id="i-add">Kennung hinzufügen</button>' : '') +
 			'</div></div>';
@@ -650,7 +658,7 @@
 	}
 	function viewDevices() {
 		var w = canWrite();
-		$('#fb-body').innerHTML = '<div class="fb-row"><div class="fb-col"><p><small>Geräte sind freiwillig. Legen Sie nur an, was Sie dokumentieren oder warten wollen.</small></p><ul class="fb-list" id="fb-dlist">' +
+		$('#fb-body').innerHTML = '<div class="fb-row"><div class="fb-col"><p><small>Geräte sind freiwillig. Lege nur an, was du dokumentieren oder warten willst.</small></p><ul class="fb-list" id="fb-dlist">' +
 			state.devices.map(function (d) { return '<li data-id="' + d.id + '"' + (state.selDev === d.id ? ' class="on"' : '') + '><span>' + esc(d.name) + '<br><small>' + esc(DKINDS[d.kind] || d.kind) + '</small></span><span>' + devChips(d) + '</span></li>'; }).join('') + '</ul>' +
 			(state.devices.length ? '' : '<p>Noch keine Geräte.</p>') +
 			(w ? '<button class="fb-btn sec" id="d-new">Neues Gerät</button>' : '') + '</div><div class="fb-col" style="flex:2 1 420px" id="d-form"></div></div>';
@@ -666,6 +674,7 @@
 		var reg = state.settings.regions.filter(function (r) { return r.code === state.settings.region; })[0];
 		var h = '<strong>' + (d.id ? esc(d.name) : 'Neues Gerät') + '</strong>' +
 			'<div class="fb-grid2"><div><label>Name</label><input id="d-name" value="' + esc(d.name) + '"></div><div><label>Art</label><select id="d-kind">' + opt(DKINDS) + '</select></div></div>' +
+			'<label>Fest verbunden mit (z. B. Traktor bei einer angebauten Feldspritze)</label><select id="d-link"><option value="">keine Verbindung</option>' + state.devices.filter(function (x) { return x.id !== d.id; }).map(function (x) { return '<option value="' + x.id + '"' + (d.linked_id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>' +
 			'<details' + (d.id ? '' : '') + '><summary style="cursor:pointer;margin-top:8px">Mehr Angaben (optional)</summary>' +
 			'<div class="fb-grid2"><div><label>Kaufdatum</label><input type="date" id="d-buy" value="' + esc(d.purchase_date || '') + '"></div><div><label>Notiz</label><input id="d-notes" value="' + esc(d.notes || '') + '"></div></div>' +
 			'<p style="margin:10px 0 0"><strong style="font-weight:500">Wartungsintervall</strong> <small>(fällig, sobald eines erreicht ist)</small></p>' +
@@ -691,7 +700,7 @@
 			var hint = '';
 			if (on) {
 				if (d.insp && d.insp.valid_until) hint = (d.insp.source === 'manual' ? 'Eingetragen: ' : 'Berechnet: ') + 'gültig bis ' + fmtDate(d.insp.valid_until) + (d.insp.note ? ' (' + d.insp.note + ')' : '') + '.';
-				else if (!state.settings.region) hint = 'Ohne Land oder Bundesland wird nichts berechnet. Das Datum „Gültig bis“ können Sie von Hand eintragen.';
+				else if (!state.settings.region) hint = 'Ohne Land oder Bundesland wird nichts berechnet. Das Datum „Gültig bis“ kannst du von Hand eintragen.';
 				if (reg && reg.status !== 'verified') hint += ' Achtung: Regeln für diese Region sind nicht vollständig bestätigt. ' + reg.note;
 			}
 			$('#d-insphint').textContent = hint;
@@ -700,7 +709,7 @@
 		if (!d.id) $('#d-kind').onchange = function () { if ($('#d-kind').value === 'spritze') { $('#d-insp').checked = true; upd(); } };
 		if (!w) return;
 		$('#d-save').onclick = function () {
-			var body = { name: $('#d-name').value, kind: $('#d-kind').value, notes: $('#d-notes').value, purchase_date: $('#d-buy').value, interval_months: $('#d-im').value, interval_ha: $('#d-ih').value, interval_hours: $('#d-iu').value, inspect_required: $('#d-insp').checked, insp_date: $('#d-idate').value, insp_plaque: $('#d-iplq').value, insp_valid_until: $('#d-iuntil').value };
+			var body = { name: $('#d-name').value, kind: $('#d-kind').value, linked_id: +($('#d-link').value || 0), notes: $('#d-notes').value, purchase_date: $('#d-buy').value, interval_months: $('#d-im').value, interval_ha: $('#d-ih').value, interval_hours: $('#d-iu').value, inspect_required: $('#d-insp').checked, insp_date: $('#d-idate').value, insp_plaque: $('#d-iplq').value, insp_valid_until: $('#d-iuntil').value };
 			var f = '/farms/' + state.farm.id, rg = $('#d-region');
 			var p = d.id ? api(f + '/devices/' + d.id, { method: 'POST', body: body }) : api(f + '/devices', { method: 'POST', body: body });
 			p.then(function (r) { if (!d.id && r.id) state.selDev = r.id; if (rg && body.inspect_required && rg.value !== state.settings.region) return api(f + '/settings', { method: 'POST', body: { region: rg.value } }); })
@@ -730,7 +739,7 @@
 				return (!$('#x-from').value || e.entry_date >= $('#x-from').value) && (!$('#x-to').value || e.entry_date <= $('#x-to').value) &&
 					(!$('#x-field').value || String(e.field_id) === $('#x-field').value) &&
 					(!t || (t === '__psm' ? (e.type === 'pflanzenschutz' || e.type === 'pflanzenstaerkung') : e.type === t)) &&
-					(!$('#x-dev').value || String(e.device_id) === $('#x-dev').value) && (!$('#x-crop').value || e.crop === $('#x-crop').value) &&
+					(!$('#x-dev').value || String(e.device_id) === $('#x-dev').value || String(e.device2_id) === $('#x-dev').value) && (!$('#x-crop').value || e.crop === $('#x-crop').value) &&
 					(!q || [e.product, e.reg_nr, e.notes, e.reason].join(' ').toLowerCase().indexOf(q) >= 0);
 			}).length;
 			$('#x-count').textContent = n + ' Einträge kommen ins PDF.';

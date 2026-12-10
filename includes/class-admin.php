@@ -53,7 +53,7 @@ class Feldbuch_Admin {
 			<?php echo $msg ? '<div class="notice notice-success"><p>' . esc_html( $msg ) . '</p></div>' : ''; ?>
 			<?php if ( Feldbuch_Identity::copy_suspected() ) : ?>
 				<div class="notice notice-warning"><p><strong>Diese Installation läuft unter einer anderen Adresse als bei der Einrichtung.</strong>
-				Ist das ein Umzug, bestätigen Sie ihn. Wurde die Datenbank kopiert (z. B. Testsystem), vergeben Sie eine neue ID, damit zwei Installationen nicht dieselbe Kennung führen.</p>
+				Ist das ein Umzug, bestätige ihn. Wurde die Datenbank kopiert (z. B. Testsystem), vergib eine neue ID, damit zwei Installationen nicht dieselbe Kennung führen.</p>
 				<form method="post"><?php wp_nonce_field( 'feldbuch_identity' ); ?>
 					<button class="button" name="feldbuch_identity" value="move">Umzug bestätigen</button>
 					<button class="button" name="feldbuch_identity" value="new" onclick="return confirm('Neue Installations-ID vergeben?');">Als neue Installation führen</button>
@@ -62,7 +62,7 @@ class Feldbuch_Admin {
 			<p>Installations-ID: <code><?php echo esc_html( Feldbuch_Identity::install_id() ); ?></code></p>
 			<?php $us = get_option( 'feldbuch_update_status' ); ?>
 			<p>Version <code><?php echo esc_html( FELDBUCH_VERSION ); ?></code> · Update-Prüfung: <?php echo is_array( $us ) ? esc_html( date_i18n( 'd.m.Y H:i', (int) $us['time'] ) . ' – ' . ( $us['ok'] ? 'neueste Version ' . $us['version'] : 'fehlgeschlagen (' . trim( (string) $us['note'], ' |' ) . ')' ) ) : 'noch nicht erfolgt'; ?></p>
-			<p>Fügen Sie <code>[feldbuch]</code> auf einer Seite ein. Die Seite ist nur für angemeldete Benutzer nutzbar.</p>
+			<p>Füge <code>[feldbuch]</code> auf einer Seite ein. Die Seite ist nur für angemeldete Benutzer nutzbar.</p>
 			<form method="post">
 				<?php wp_nonce_field( 'feldbuch_admin' ); ?>
 				<input type="hidden" name="feldbuch_admin" value="1">

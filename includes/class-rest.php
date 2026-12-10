@@ -106,7 +106,7 @@ class Feldbuch_REST {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			$max = (int) apply_filters( 'feldbuch_max_farms_per_user', 1 );
 			if ( Feldbuch_DB::owned_count( get_current_user_id() ) >= $max ) {
-				return new WP_Error( 'feldbuch_limit', 'Sie haben bereits die erlaubte Anzahl an Betrieben angelegt.', array( 'status' => 403 ) );
+				return new WP_Error( 'feldbuch_limit', 'Du hast bereits die erlaubte Anzahl an Betrieben angelegt.', array( 'status' => 403 ) );
 			}
 		}
 		$id = Feldbuch_DB::create_farm(
@@ -215,6 +215,7 @@ class Feldbuch_REST {
 		if ( is_wp_error( $data ) ) {
 			return $data;
 		}
+		$data['linked_id']  = self::link_ok( ( $req->get_json_params() ?: array() )['linked_id'] ?? 0, (int) $req['id'], 0 );
 		$data['farm_id']    = (int) $req['id'];
 		$data['created_at'] = current_time( 'mysql' );
 		$wpdb->insert( Feldbuch_DB::t( 'field' ), Feldbuch_Identity::stamp( $data ) );
@@ -296,8 +297,8 @@ class Feldbuch_REST {
 		}
 		$dev = (int) $req->get_param( 'device_id' );
 		if ( $dev ) {
-			$sql   .= ' AND e.device_id=%d';
-			$args[] = $dev;
+			$sql   .= ' AND (e.device_id=%d OR e.device2_id=%d)';
+			array_push( $args, $dev, $dev );
 		}
 		$crop = trim( (string) $req->get_param( 'crop' ) );
 		if ( '' !== $crop ) {
@@ -318,8 +319,8 @@ class Feldbuch_REST {
 		global $wpdb;
 		$args = array();
 		$sql  = self::entry_filter_sql( $req, $args );
-		$q    = 'SELECT e.*, f.name AS field_name, f.area_ha AS field_area, f.kind AS field_kind, f.ref_nr AS field_ref, d.name AS device_name, u.display_name AS user_name FROM '
-			. Feldbuch_DB::t( 'entry' ) . ' e JOIN ' . Feldbuch_DB::t( 'field' ) . ' f ON f.id=e.field_id LEFT JOIN ' . Feldbuch_DB::t( 'device' ) . ' d ON d.id=e.device_id LEFT JOIN ' . $wpdb->users . ' u ON u.ID=e.user_id'
+		$q    = 'SELECT e.*, f.name AS field_name, f.area_ha AS field_area, f.kind AS field_kind, f.ref_nr AS field_ref, d.name AS device_name, d2.name AS device2_name, u.display_name AS user_name FROM '
+			. Feldbuch_DB::t( 'entry' ) . ' e JOIN ' . Feldbuch_DB::t( 'field' ) . ' f ON f.id=e.field_id LEFT JOIN ' . Feldbuch_DB::t( 'device' ) . ' d ON d.id=e.device_id LEFT JOIN ' . Feldbuch_DB::t( 'device' ) . ' d2 ON d2.id=e.device2_id LEFT JOIN ' . $wpdb->users . ' u ON u.ID=e.user_id'
 			. $sql . ' ORDER BY e.entry_date DESC, e.id DESC LIMIT ' . (int) $limit;
 		return $wpdb->get_results( $wpdb->prepare( $q, $args ) );
 	}
@@ -347,6 +348,8 @@ class Feldbuch_REST {
 					'waiting_days'  => $e->waiting_days,
 					'notes'         => $e->notes,
 					'device_id'     => (int) $e->device_id,
+					'device2_id'    => (int) $e->device2_id,
+					'device2_name'  => $e->device2_name,
 					'device_name'   => $e->device_name,
 					'hours'         => $e->hours,
 					'user_name'     => $e->user_name,
@@ -398,6 +401,15 @@ class Feldbuch_REST {
 			);
 			$dev_id = (int) $wpdb->insert_id;
 		}
+		// zweites, verbundenes Gerät (z. B. Traktor zur Feldspritze): ausdrücklich gewählt, sonst die feste Verbindung des Geräts
+		$dev2_id = 0;
+		if ( $dev_id ) {
+			if ( array_key_exists( 'device2_id', $p ) ) {
+				$dev2_id = (int) self::link_ok( $p['device2_id'], $farm, $dev_id );
+			} else {
+				$dev2_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT linked_id FROM ' . Feldbuch_DB::t( 'device' ) . ' WHERE id=%d', $dev_id ) );
+			}
+		}
 		$warnings = array();
 		if ( $dev_id && 'pflanzenschutz' === $type ) {
 			$dev = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . Feldbuch_DB::t( 'device' ) . ' WHERE id=%d', $dev_id ) );
@@ -437,6 +449,7 @@ class Feldbuch_REST {
 					'amount_per_ha'   => $per_ha,
 					'unit'            => $unit_in,
 					'device_id'       => $dev_id ?: null,
+					'device2_id'      => $dev2_id ?: null,
 					'hours'           => ( null !== $hours_in ) ? ( $sum_area > 0 ? round( $hours_in * ( (float) $field->area_ha / $sum_area ), 2 ) : $hours_in ) : null,
 					'treated_area_ha' => $area,
 					'total_amount'    => ( null !== $per_ha && $summable ) ? round( $per_ha * $area, 3 ) : null,
@@ -499,7 +512,7 @@ class Feldbuch_REST {
 		$last = $hist ? $hist[0]->maint_date : null;
 		$base = $last ?: substr( $d->created_at, 0, 10 );
 		$use  = $wpdb->get_row(
-			$wpdb->prepare( 'SELECT COALESCE(SUM(treated_area_ha),0) AS ha, COALESCE(SUM(hours),0) AS h FROM ' . Feldbuch_DB::t( 'entry' ) . ' WHERE device_id=%d AND entry_date>%s', $d->id, $base )
+			$wpdb->prepare( 'SELECT COALESCE(SUM(treated_area_ha),0) AS ha, COALESCE(SUM(hours),0) AS h FROM ' . Feldbuch_DB::t( 'entry' ) . ' WHERE (device_id=%d OR device2_id=%d) AND entry_date>%s', $d->id, $d->id, $base )
 		);
 		// Wartung: Fortschritt je Kriterium (1.0 = fällig), das zuerst erreichte zählt
 		$ratios = array();
@@ -522,6 +535,8 @@ class Feldbuch_REST {
 			'id'               => (int) $d->id,
 			'name'             => $d->name,
 			'kind'             => $d->kind,
+			'linked_id'        => $d->linked_id ? (int) $d->linked_id : null,
+			'linked_name'      => $d->linked_id ? (string) $wpdb->get_var( $wpdb->prepare( 'SELECT name FROM ' . Feldbuch_DB::t( 'device' ) . ' WHERE id=%d', $d->linked_id ) ) : '',
 			'notes'            => $d->notes,
 			'purchase_date'    => $d->purchase_date,
 			'interval_months'  => null === $d->interval_months ? null : (int) $d->interval_months,
@@ -588,6 +603,16 @@ class Feldbuch_REST {
 		);
 	}
 
+	/** Fest verbundenes Gerät (z. B. Traktor): muss zum selben Betrieb gehören und darf nicht das Gerät selbst sein. */
+	private static function link_ok( $lid, $farm, $self ) {
+		global $wpdb;
+		$lid = (int) $lid;
+		if ( ! $lid || $lid === (int) $self ) {
+			return null;
+		}
+		return $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . Feldbuch_DB::t( 'device' ) . ' WHERE id=%d AND farm_id=%d', $lid, $farm ) ) ? $lid : null;
+	}
+
 	public static function device_create( $req ) {
 		global $wpdb;
 		$data = self::device_data( $req->get_json_params() ?: array() );
@@ -606,6 +631,7 @@ class Feldbuch_REST {
 		if ( is_wp_error( $data ) ) {
 			return $data;
 		}
+		$data['linked_id'] = self::link_ok( ( $req->get_json_params() ?: array() )['linked_id'] ?? 0, (int) $req['id'], (int) $req['did'] );
 		$wpdb->update( Feldbuch_DB::t( 'device' ), $data, array( 'id' => (int) $req['did'], 'farm_id' => (int) $req['id'] ) );
 		return array( 'ok' => true );
 	}

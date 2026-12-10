@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '7';
+	const DB_VERSION = '8';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -92,6 +92,7 @@ class Feldbuch_DB {
 			amount_per_ha DECIMAL(12,3) NULL,
 			unit VARCHAR(20) NOT NULL DEFAULT '',
 			device_id BIGINT UNSIGNED NULL,
+			device2_id BIGINT UNSIGNED NULL,
 			hours DECIMAL(8,2) NULL,
 			treated_area_ha DECIMAL(10,4) NULL,
 			total_amount DECIMAL(14,3) NULL,
@@ -147,6 +148,7 @@ class Feldbuch_DB {
 			interval_months SMALLINT NULL,
 			interval_ha DECIMAL(10,2) NULL,
 			interval_hours DECIMAL(8,1) NULL,
+			linked_id BIGINT UNSIGNED NULL,
 			inspect_required TINYINT(1) NOT NULL DEFAULT 0,
 			insp_date DATE NULL,
 			insp_plaque VARCHAR(60) NOT NULL DEFAULT '',
@@ -256,7 +258,7 @@ class Feldbuch_DB {
 		global $wpdb;
 		$key = self::bnr_key( $betriebsnummer );
 		if ( null !== $key && $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . self::t( 'farm' ) . ' WHERE bnr_key=%s', $key ) ) ) {
-			return new WP_Error( 'feldbuch_bnr', 'Diese Betriebsnummer ist bereits registriert. Bitten Sie den Inhaber des Betriebs, Sie als Mitglied hinzuzufügen.', array( 'status' => 409 ) );
+			return new WP_Error( 'feldbuch_bnr', 'Diese Betriebsnummer ist bereits registriert. Bitte den Inhaber des Betriebs, dich als Mitglied hinzuzufügen.', array( 'status' => 409 ) );
 		}
 		$wpdb->insert(
 			self::t( 'farm' ),

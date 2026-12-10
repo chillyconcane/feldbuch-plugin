@@ -59,7 +59,7 @@ class Feldbuch_PDF extends FPDF {
 		foreach ( array_reverse( $entries ) as $e ) {
 			$amount = null !== $e->amount_per_ha ? rtrim( rtrim( number_format( (float) $e->amount_per_ha, 3, ',', '' ), '0' ), ',' ) . ' ' . $e->unit : '';
 			$total  = null !== $e->total_amount ? rtrim( rtrim( number_format( (float) $e->total_amount, 3, ',', '' ), '0' ), ',' ) . ' ' . preg_replace( '#/ha$#', '', $e->unit ) : '';
-			$prod   = trim( $e->product . ( $e->reg_nr ? ' (' . $e->reg_nr . ')' : '' ) . ( $e->device_name ? ' | Gerät: ' . $e->device_name : '' ) . ( $e->hours ? ' | ' . rtrim( rtrim( number_format( (float) $e->hours, 2, ',', '' ), '0' ), ',' ) . ' h' : '' ), ' |' );
+			$prod   = trim( $e->product . ( $e->reg_nr ? ' (' . $e->reg_nr . ')' : '' ) . ( $e->device_name ? ' | Gerät: ' . $e->device_name . ( $e->device2_name ? ' + ' . $e->device2_name : '' ) : '' ) . ( $e->hours ? ' | ' . rtrim( rtrim( number_format( (float) $e->hours, 2, ',', '' ), '0' ), ',' ) . ' h' : '' ), ' |' );
 			$why    = trim( $e->reason . ( $e->waiting_days ? ' | Wartefrist ' . $e->waiting_days . ' d' : '' ) . ( $e->weather ? ' | ' . $e->weather : '' ) . ( $e->notes ? ' | ' . $e->notes : '' ), ' |' );
 			$pdf->Row(
 				array(
