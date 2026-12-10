@@ -37,3 +37,7 @@ GPL-2.0-or-later. FPDF (lib/fpdf) siehe `lib/fpdf/license.txt`; Leaflet (BSD-2),
 ## PSM-Assistent (Österreich)
 
 Im Formular „Neuer Eintrag" (Tätigkeit Pflanzenschutz) steht über „Mittel / Produkt" der Link „Assistent: zugelassenes Mittel finden". Er fragt das Pflanzenschutzmittel-Register des BAES live ab (Kultur, optional Schädling) und übernimmt Name, Zulassungsnummer und Wartefrist. Nichts wird dauerhaft importiert, Antworten werden nur kurz zwischengespeichert. Maßgeblich sind Etikett und Register. Ist die Fläche Bio/Umstellung, wird automatisch nach „Bio-Produkt laut BAES" gefiltert (abschaltbar).
+
+## Kartenansichten
+
+Satellit (Esri), OpenStreetMap, basemap.at (Standard, Grau, Orthofoto; Datenquelle: basemap.at, CC BY 4.0) und als Überlagerung die Katastralmappe des BEV (Grundstücke, ab Zoomstufe 13; © BEV, CC BY 4.0). Die Karten-Kacheln werden direkt vom Browser der Nutzer bei den Anbietern geladen (siehe Datenschutzhinweis).

@@ -38,7 +38,7 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-qres{position:absolute;top:100%;left:0;right:0;z-index:1000;background:var(--card);border:1px solid var(--line);border-radius:12px;margin:6px 0 0;padding:6px;list-style:none;max-height:260px;overflow:auto;box-shadow:0 10px 28px rgba(0,0,0,.18)}
 .fb-qres li{padding:9px 12px;cursor:pointer;border-radius:8px;font-size:.92rem}
 .fb-qres li:hover{background:var(--g3)}
-.fb-base{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;box-shadow:0 2px 8px rgba(60,50,20,.06)}
+.fb-base{display:inline-flex;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;box-shadow:0 2px 8px rgba(60,50,20,.06)}
 .fb-base button{background:none;border:0;padding:9px 15px;cursor:pointer;font-size:.93rem;font-weight:500;border-radius:9px;color:var(--ink)}
 .fb-base button.on{background:var(--g1);color:#fff}
 
@@ -111,3 +111,4 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-alist li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#ddd)}
 .fb-alist small{color:var(--muted,#6b6b5a)}
 .fb-ahint a{color:var(--leaf,#4a7c3a)}
+.fb-base #fb-kat{margin-left:6px;border-left:1px solid var(--line);border-radius:0 9px 9px 0}
