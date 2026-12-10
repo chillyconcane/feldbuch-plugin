@@ -1,11 +1,11 @@
-.fb-app{font-family:inherit;max-width:1100px;margin:0 auto}
+.fb-app{font-family:inherit;width:100vw;max-width:100vw;position:relative;left:50%;margin-left:-50vw;padding:0 12px;box-sizing:border-box}
 .fb-app *{box-sizing:border-box}
 .fb-tabs{display:flex;gap:4px;border-bottom:2px solid #cfd8c8;margin-bottom:14px;flex-wrap:wrap}
 .fb-tabs button{background:none;border:0;padding:10px 16px;cursor:pointer;font-size:1rem;border-bottom:3px solid transparent;margin-bottom:-2px}
 .fb-tabs button.on{border-color:#4a7c3a;font-weight:600}
 .fb-row{display:flex;gap:16px;flex-wrap:wrap}
 .fb-col{flex:1 1 320px;min-width:0}
-.fb-map{height:460px;border:1px solid #bbb;border-radius:6px}
+.fb-map{height:calc(100vh - 220px);min-height:420px;width:100%;border:1px solid #bbb;border-radius:6px}
 .fb-app label{display:block;margin:8px 0 2px;font-size:.9rem}
 .fb-app input,.fb-app select,.fb-app textarea{width:100%;padding:8px;font-size:1rem}
 .fb-app .fb-btn{background:#4a7c3a;color:#fff;border:0;padding:10px 16px;border-radius:5px;cursor:pointer;font-size:1rem;margin-top:10px}
@@ -30,3 +30,16 @@
 .fb-chip.bad{background:#fbe9e7;color:#8a2a1c}
 .fb-chip.warn{background:#fff4d6;color:#7a5a00}
 .fb-app details>summary{color:#355d29}
+
+.fb-mapbar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;margin-bottom:8px}
+.fb-search{position:relative;flex:1 1 320px;display:flex;gap:6px}
+.fb-search input{flex:1}
+.fb-search .fb-btn{margin-top:0}
+.fb-qres{position:absolute;top:100%;left:0;right:0;z-index:1000;background:#fff;border:1px solid #bbb;border-radius:5px;margin:2px 0 0;padding:0;list-style:none;max-height:240px;overflow:auto;box-shadow:0 4px 10px rgba(0,0,0,.15)}
+.fb-qres li{padding:8px 10px;cursor:pointer;border-bottom:1px solid #eee;font-size:.9rem}
+.fb-qres li:hover{background:#eef4ea}
+.fb-base{display:inline-flex;border:1px solid #4a7c3a;border-radius:5px;overflow:hidden}
+.fb-base button{background:#fff;border:0;padding:9px 14px;cursor:pointer;font-size:.95rem}
+.fb-base button.on{background:#4a7c3a;color:#fff}
+.fb-below{margin-top:14px}
+.fb-below .fb-col{flex:1 1 320px}

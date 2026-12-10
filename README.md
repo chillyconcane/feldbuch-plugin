@@ -20,6 +20,7 @@ Betriebsdokumentation für die Landwirtschaft (DACH): Flächen (Schläge, Rieden
 - `assets/app.js` Browser-App (Leaflet, Leaflet.draw, shpjs – lokal gebündelt, keine CDN-Aufrufe)
 
 ## Wichtig vor Produktivbetrieb
+- **Ortssuche** in der Flächen-Karte nutzt Nominatim (openstreetmap.org): der Suchtext und die IP-Adresse werden dorthin übertragen, Nutzungsbedingungen und Datenschutzerklärung prüfen.
 - **Kartenkacheln** kommen von Drittanbietern (Esri, basemap.at, OSM): Nutzungsbedingungen und Datenschutzerklärung prüfen (IP-Übertragung an den Kartenanbieter). Alternativ eigenen Tile-Dienst verwenden.
 - **Rechtliche Details** (Pflichtfelder je Land und Sparte, Aufbewahrungsfristen) in `analyse/ANFORDERUNGEN.md` – noch zu verifizieren.
 - Einträge können aktuell gelöscht werden; für Kontrollsicherheit wäre ein Änderungsprotokoll (Audit-Trail) sinnvoll.

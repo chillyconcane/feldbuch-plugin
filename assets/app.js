@@ -91,9 +91,11 @@
 	/* ---------- Flächen ---------- */
 	function viewFields() {
 		var w = canWrite();
-		$('#fb-body').innerHTML = '<div class="fb-row"><div class="fb-col" style="flex:2 1 460px"><div id="fb-map" class="fb-map"></div></div><div class="fb-col">' +
+		$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
+			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="ortho">Orthofoto AT</button></div></div>' +
+			'<div id="fb-map" class="fb-map"></div><div class="fb-row fb-below"><div class="fb-col">' +
 			'<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + '</small></span><span>' + fmtNum(f.area_ha, 2) + ' ha</span></li>'; }).join('') + '</ul>' +
-			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichnen Sie links ein Polygon (Symbol oben links) oder importieren Sie Ihre Flächen.' : '') + '</p>') +
+			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichnen Sie oben in der Karte ein Polygon (Symbol links in der Karte) oder importieren Sie Ihre Flächen.' : '') + '</p>') +
 			(w ? '<hr><div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen, dann Daten ergänzen.</small></p>' +
 				'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
 				'<label>Schlag-/Feldstücksnr. (optional)</label><input id="f-ref"><button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn sec" id="f-del" style="display:none">Löschen</button></div>' +
@@ -109,12 +111,45 @@
 	}
 	function opt(o) { return Object.keys(o).map(function (k) { return '<option value="' + k + '">' + esc(o[k]) + '</option>'; }).join(''); }
 
+	/* Ortssuche über Nominatim (OpenStreetMap). Die Eingabe wird dafür an nominatim.openstreetmap.org gesendet. */
+	function initSearch() {
+		var q = $('#fb-q'), res = $('#fb-qres');
+		function go() {
+			var t = q.value.trim();
+			if (t.length < 3) return;
+			res.hidden = false; res.innerHTML = '<li>Suche …</li>';
+			fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=de&q=' + encodeURIComponent(t))
+				.then(function (r) { return r.json(); })
+				.then(function (a) {
+					if (!a.length) { res.innerHTML = '<li>Nichts gefunden.</li>'; return; }
+					res.innerHTML = a.map(function (x, i) { return '<li data-i="' + i + '">' + esc(x.display_name) + '</li>'; }).join('');
+					res.querySelectorAll('li').forEach(function (li) {
+						li.onclick = function () {
+							var x = a[+li.dataset.i], bb = x.boundingbox;
+							if (bb) map.fitBounds([[+bb[0], +bb[2]], [+bb[1], +bb[3]]], { maxZoom: 17 }); else map.setView([+x.lat, +x.lon], 16);
+							res.hidden = true;
+						};
+					});
+				})
+				.catch(function () { res.innerHTML = '<li>Suche nicht erreichbar.</li>'; });
+		}
+		$('#fb-qgo').onclick = go;
+		q.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+	}
+
 	function initMap(w) {
 		var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
 		var ortho = L.tileLayer('https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg', { maxZoom: 19, attribution: 'basemap.at' });
 		var osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
 		map = L.map('fb-map', { layers: [sat] }).setView([47.5, 13.5], 7);
-		L.control.layers({ 'Satellit (Esri)': sat, 'Orthofoto (basemap.at)': ortho, 'Karte (OSM)': osm }).addTo(map);
+		var bases = { sat: sat, osm: osm, ortho: ortho }, curBase = 'sat';
+		$('#fb-base').querySelectorAll('button').forEach(function (b) {
+			b.onclick = function () {
+				map.removeLayer(bases[curBase]); curBase = b.dataset.b; map.addLayer(bases[curBase]); bases[curBase].bringToBack();
+				$('#fb-base').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+			};
+		});
+		initSearch();
 		fieldLayer = L.featureGroup().addTo(map);
 		state.fields.forEach(function (f) {
 			if (!f.geometry) return;
