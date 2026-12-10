@@ -119,7 +119,9 @@ class Feldbuch_Updater {
 			return $transient;
 		}
 		$rel = self::latest();
-		if ( $rel && version_compare( $rel['version'], FELDBUCH_VERSION, '>' ) ) {
+		// Installierte Version von der Platte (WordPress liest sie in "checked"): direkt nach einem Update läuft noch der alte Code mit der alten Konstante, das ergab sonst sofort wieder "Update verfügbar" und man musste zweimal aktualisieren.
+		$installed = isset( $transient->checked[ self::basename() ] ) ? (string) $transient->checked[ self::basename() ] : FELDBUCH_VERSION;
+		if ( $rel && version_compare( $rel['version'], $installed, '>' ) ) {
 			$transient->response[ self::basename() ] = (object) array(
 				'slug'        => 'feldbuch',
 				'plugin'      => self::basename(),

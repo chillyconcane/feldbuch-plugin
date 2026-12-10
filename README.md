@@ -54,7 +54,7 @@ Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-
 
 ## 0.12.1 – Update-Fenster bricht nicht mehr ab
 
-Während eines Plugin-Updates wird nicht mehr bei GitHub nachgefragt (kürzere Wartezeit, Zwischenspeicher bleibt erhalten). Dadurch läuft das Update bis zur Erfolgsmeldung durch.
+Das Update muss nicht mehr zweimal ausgeführt werden: Die installierte Version wird von der Platte gelesen, nicht aus dem noch laufenden alten Code. Während eines Plugin-Updates wird nicht mehr bei GitHub nachgefragt (kürzere Wartezeit, Zwischenspeicher bleibt erhalten). Dadurch läuft das Update bis zur Erfolgsmeldung durch.
 
 ## 0.12.0 – Dokumentationspflichten
 
