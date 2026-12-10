@@ -28,11 +28,83 @@
 	};
 	var APPTYPES = { spritzen: 'Spritzen', spruehen: 'Sprühen / Nebeln', streuen: 'Streuen', giessen: 'Gießen / Angießen', beizen: 'Beizen', sonstige: 'Sonstige' };
 	/* Vorschlag für den EPPO-Code aus der Kultur (immer prüfen; Codes nachschlagen: gd.eppo.int) */
-	var EPPO = { weizen: 'TRZAX', gerste: 'HORVX', roggen: 'SECCE', hafer: 'AVESA', triticale: 'TTLSP', mais: 'ZEAMX', raps: 'BRSNN', kartoffel: 'SOLTU', erdapfel: 'SOLTU', 'zuckerrübe': 'BEAVA', zuckerrube: 'BEAVA', soja: 'GLXMA', sonnenblume: 'HELAN', wein: 'VITVI', rebe: 'VITVI', trauben: 'VITVI', apfel: 'MABSD', birne: 'PYUCO', erdbeere: 'FRAAN', hopfen: 'HUMLU', tomate: 'LYPES', karotte: 'DAUCS', 'möhre': 'DAUCS', zwiebel: 'ALLCE', salat: 'LACSA', 'kürbis': 'CUUPE', ackerbohne: 'VICFX', erbse: 'PIBSX', kohl: 'BRSOL', marille: 'PRNAR', aprikose: 'PRNAR', pfirsich: 'PRNPS', zwetschke: 'PRNDO', pflaume: 'PRNDO', kirsche: 'PRNAV' };
+	var CROPS = [
+		['Winterweizen', 'TRZAX'],
+		['Sommerweizen', 'TRZAX'],
+		['Durum', 'TRZDU'],
+		['Dinkel', 'TRZSX'],
+		['Wintergerste', 'HORVX'],
+		['Sommergerste', 'HORVX'],
+		['Roggen', 'SECCE'],
+		['Hafer', 'AVESA'],
+		['Triticale', 'TTLSP'],
+		['Mais', 'ZEAMX'],
+		['Körnermais', 'ZEAMX'],
+		['Silomais', 'ZEAMX'],
+		['Raps', 'BRSNN'],
+		['Sonnenblume', 'HELAN'],
+		['Soja', 'GLXMA'],
+		['Kartoffel', 'SOLTU'],
+		['Zuckerrübe', 'BEAVA'],
+		['Futterrübe', 'BEAVA'],
+		['Ackerbohne', 'VICFX'],
+		['Erbse', 'PIBSX'],
+		['Körnererbse', 'PIBSX'],
+		['Lupine', 'LUPSS'],
+		['Luzerne', 'MEDSA'],
+		['Rotklee', 'TRFPR'],
+		['Kleegras', 'TRFSS'],
+		['Wiesenschwingel', 'FESPR'],
+		['Grünland', 'GRAMA'],
+		['Wiese', 'GRAMA'],
+		['Weide', 'GRAMA'],
+		['Hopfen', 'HUMLU'],
+		['Wein', 'VITVI'],
+		['Apfel', 'MABSD'],
+		['Birne', 'PYUCO'],
+		['Kirsche', 'PRNAV'],
+		['Marille', 'PRNAR'],
+		['Pfirsich', 'PRNPS'],
+		['Zwetschke', 'PRNDO'],
+		['Pflaume', 'PRNDO'],
+		['Nuss', 'JUGRE'],
+		['Holunder', 'SAMNI'],
+		['Erdbeere', 'FRAAN'],
+		['Himbeere', 'RUBID'],
+		['Heidelbeere', 'VACCO'],
+		['Tomate', 'LYPES'],
+		['Gurke', 'CUMSA'],
+		['Paprika', 'CPSAN'],
+		['Karotte', 'DAUCS'],
+		['Zwiebel', 'ALLCE'],
+		['Knoblauch', 'ALLSA'],
+		['Lauch', 'ALLPO'],
+		['Salat', 'LACSA'],
+		['Spinat', 'SPQOL'],
+		['Kohl', 'BRSOL'],
+		['Kraut', 'BRSOC'],
+		['Kürbis', 'CUUPE'],
+		['Zucchini', 'CUUPE'],
+		['Sellerie', 'APUGR'],
+		['Rote Rübe', 'BEAVV'],
+		['Radieschen', 'RAPSR'],
+		['Senf', 'SINAL'],
+		['Phacelia', 'PHAAE'],
+		['Buchweizen', 'FAGES'],
+		['Hanf', 'CVSSA'],
+		['Lein', 'LIUUT'],
+		['Mohn', 'PAPSO'],
+		['Brache', '']
+	];
+	/* Vorschlag für den EPPO-Code aus der Kultur (provisorische Liste, immer prüfen; Codes nachschlagen: gd.eppo.int) */
+	var EPPO = { weizen: 'TRZAX', erdapfel: 'SOLTU', rebe: 'VITVI', trauben: 'VITVI', 'möhre': 'DAUCS', zuckerrube: 'BEAVA', aprikose: 'PRNAR', sojabohne: 'GLXMA', gerste: 'HORVX' };
+	CROPS.forEach(function (c) { if (c[1]) EPPO[c[0].toLowerCase()] = c[1]; });
 	function eppoFor(crop) {
 		var c = String(crop || '').toLowerCase();
-		for (var k in EPPO) { if (c.indexOf(k) >= 0) return EPPO[k]; }
-		return '';
+		if (EPPO[c]) return EPPO[c];
+		var best = '', code = '';
+		for (var k in EPPO) { if (c.indexOf(k) >= 0 && k.length > best.length) { best = k; code = EPPO[k]; } }
+		return code;
 	}
 	var DKINDS = { traktor: 'Traktor / Geräteträger', hacke: 'Hacke', striegel: 'Striegel', fraese: 'Fräse / Kreiselegge', bodenbearbeitung: 'Pflug / Grubber / Egge', spritze: 'Spritze / Sprühgerät', streuer: 'Streuer', mulcher: 'Mulcher', maehwerk: 'Mähwerk', saemaschine: 'Sämaschine / Pflanzmaschine', entlauber: 'Entlauber / Laub- / Ausdünngerät', vollernter: 'Vollernter', bewaesserung: 'Bewässerung', sonstiges: 'Sonstiges' };
 	var COUNTRIES = { AT: 'Österreich', DE: 'Deutschland', CH: 'Schweiz', LI: 'Liechtenstein', IT: 'Italien', SI: 'Slowenien', HU: 'Ungarn', CZ: 'Tschechien', SK: 'Slowakei', HR: 'Kroatien', FR: 'Frankreich', ES: 'Spanien', PL: 'Polen', RO: 'Rumänien', BG: 'Bulgarien', GR: 'Griechenland', PT: 'Portugal' };
@@ -119,9 +191,9 @@
 			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichne unten in der Karte ein Polygon (Symbol links in der Karte) oder importiere deine Flächen.' : '') + '</p>') + '</div>' +
 			'</div>' +
 			'<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
-			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="bm">basemap.at</button><button type="button" data-b="grau">Grau</button><button type="button" data-b="ortho">Orthofoto AT</button><button type="button" id="fb-kat" title="Grundstücksgrenzen und Nutzungsflächen (Katastralmappe, BEV), ab Zoomstufe 13">Grundstücke</button></div></div>' +
+			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="bm">basemap.at</button><button type="button" data-b="grau">Grau</button><button type="button" data-b="ortho">Orthofoto AT</button><button type="button" id="fb-kat" title="Grundstücksgrenzen und Nutzungsflächen (Katastralmappe, BEV), ab Zoomstufe 13">Grundstücke</button>' + (w ? '<button type="button" id="fb-parcel" title="Rechtsklick auf die Karte übernimmt das Grundstück an dieser Stelle. Am Handy: dieser Knopf nimmt die Kartenmitte.">Grundstück in der Mitte</button>' : '') + '</div></div>' +
 			'<div id="fb-map" class="fb-map"></div>' + (w ? '<div class="fb-row fb-below"><div class="fb-col">' +
-			'<div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen, dann Daten ergänzen.</small></p>' +
+			'<div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen oder ein Grundstück mit Rechtsklick übernehmen (Österreich), dann Daten ergänzen.</small></p>' +
 				'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
 				'<label>Schlag-/Feldstücksnr. (optional)</label><input id="f-ref">' +
 				'<div class="fb-grid3"><div><label>Land</label><select id="f-country">' + countryOpts(true) + '</select></div><div><label>Bio-Status</label><select id="f-org">' + opt(ORGANIC) + '</select></div><div><label>Bio seit</label><input type="date" id="f-orgs"></div></div>' +
@@ -301,7 +373,7 @@
 			'</div><div class="fb-ecol fb-efull"><div class="fb-grid2"><div><label>Kultur (leer = von Fläche)</label><input id="e-crop"></div><div><label id="e-reasonlbl">Grund</label><input id="e-reason"></div></div>' +
 			'<div class="fb-grid2"><div><label>Anwender</label><input id="e-op"></div><div><label>Witterung</label><input id="e-wx"></div></div>' +
 			'<label>Bemerkung</label><textarea id="e-notes" rows="2"></textarea><button class="fb-btn" id="e-save">Eintrag speichern</button></div></div></details>' : '';
-		$('#fb-body').innerHTML = form + efilterBar() + '<div style="overflow:auto"><table class="fb-table"><thead><tr><th>Datum</th><th>Fläche</th><th>Tätigkeit</th><th>Mittel / Menge</th><th></th></tr></thead><tbody id="e-rows"></tbody></table></div>';
+		$('#fb-body').innerHTML = form + '<p><small id="ef-count"></small></p><div style="overflow:auto"><table class="fb-table"><thead class="fb-fhead">' + efHead() + '</thead><tbody id="e-rows"></tbody></table></div>';
 		bindEfilter();
 		entryRows();
 		if (!w) return;
@@ -341,6 +413,11 @@
 			var crop = $('#e-crop').value;
 			if (!crop) { var first = root.querySelector('.e-f:checked'); var fl = first && state.fields.filter(function (f) { return String(f.id) === first.value; })[0]; crop = fl ? fl.crop : ''; }
 			var code = eppoFor(crop);
+			var fc = root.querySelectorAll('.e-f:checked');
+			if (fc.length === 1 && (!$('#e-crop').value || $('#e-crop').value === (($('#e-crop').dataset.sug) || ''))) {
+				var pl = planOf(+fc[0].value, +($('#e-date').value || '').slice(0, 4))[0];
+				if (pl && pl.eppo_code) code = pl.eppo_code;
+			}
 			if (el.value === '' || el.value === (el.dataset.auto || '')) { el.value = code; el.dataset.auto = code; }
 		};
 		$('#e-crop').oninput = eppoSuggest;
@@ -352,20 +429,16 @@
 
 	/* ---------- Filter & Sortierung der Eintragsliste ---------- */
 	var EF = { from: '', to: '', field: '', type: '', dev: '', crop: '', q: '', sort: 'date', dir: 'desc' };
-	function efilterBar() {
+	function efHead() {
 		var crops = {}; state.entries.forEach(function (e) { if (e.crop) crops[e.crop] = 1; });
-		var o = function (id, label, items) { return '<div><label>' + label + '</label><select id="' + id + '"><option value="">alle</option>' + items + '</select></div>'; };
-		return '<details class="fb-acc fb-filter" id="e-filter"' + (efActive() ? ' open' : '') + '><summary>Filter &amp; Sortierung <small id="ef-count"></small></summary><div class="fb-accbody">' +
-			'<div class="fb-grid2"><div><label>Von</label><input type="date" id="ef-from" value="' + EF.from + '"></div><div><label>Bis</label><input type="date" id="ef-to" value="' + EF.to + '"></div></div>' +
-			'<div class="fb-quick"><button type="button" class="fb-btn sec" data-q="year">Dieses Jahr</button><button type="button" class="fb-btn sec" data-q="30">Letzte 30 Tage</button></div>' +
-			'<div class="fb-grid2">' + o('ef-field', 'Fläche', state.fields.map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join('')) +
-			o('ef-type', 'Tätigkeit', Object.keys(TYPES).map(function (k) { return '<option value="' + k + '">' + esc(TYPES[k]) + '</option>'; }).join('')) + '</div>' +
-			'<div class="fb-grid2">' + o('ef-dev', 'Gerät', state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('')) +
-			o('ef-crop', 'Kultur', Object.keys(crops).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('')) + '</div>' +
-			'<label>Suche (Mittel, Zulassungsnr., Bemerkung)</label><input id="ef-q" value="' + esc(EF.q) + '">' +
-			'<div class="fb-grid2"><div><label>Sortieren nach</label><select id="ef-sort"><option value="date">Datum</option><option value="field">Fläche</option><option value="type">Tätigkeit</option><option value="product">Mittel</option></select></div>' +
-			'<div><label>Reihenfolge</label><select id="ef-dir"><option value="desc">absteigend (neueste zuerst)</option><option value="asc">aufsteigend</option></select></div></div>' +
-			'<div class="fb-quick"><button type="button" class="fb-btn sec" id="ef-reset">Filter zurücksetzen</button><button type="button" class="fb-btn" id="ef-pdf">Liste als PDF exportieren</button></div></div></details>';
+		var sel = function (id, items) { return '<select id="' + id + '"><option value="">alle</option>' + items + '</select>'; };
+		var th = function (key, label) { var on = EF.sort === key; return '<th class="fb-sort' + (on ? ' on' : '') + '"><button type="button" data-sort="' + key + '" title="Sortieren">' + label + (on ? (EF.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</button></th>'; };
+		return '<tr>' + th('date', 'Datum') + th('field', 'Fläche') + th('type', 'Tätigkeit') + th('product', 'Mittel / Menge') + '<th></th></tr>' +
+			'<tr class="fb-filters"><th><input type="date" id="ef-from" title="Von"><input type="date" id="ef-to" title="Bis"><div class="fb-quick"><button type="button" data-q="year">Jahr</button><button type="button" data-q="30">30 Tage</button></div></th>' +
+			'<th>' + sel('ef-field', state.fields.map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join('')) + '</th>' +
+			'<th>' + sel('ef-type', Object.keys(TYPES).map(function (k) { return '<option value="' + k + '">' + esc(TYPES[k]) + '</option>'; }).join('')) + '</th>' +
+			'<th><input id="ef-q" type="search" placeholder="Suche (Mittel, Zul.-Nr., Bemerkung)">' + sel('ef-crop', Object.keys(crops).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('')).replace('alle', 'Kultur: alle') + sel('ef-dev', state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('')).replace('alle', 'Gerät: alle') + '</th>' +
+			'<th><button type="button" id="ef-reset" title="Filter zurücksetzen">Zurücksetzen</button><button type="button" id="ef-pdf" title="Gefilterte Liste als PDF">PDF</button></th></tr>';
 	}
 	function efActive() { return !!(EF.from || EF.to || EF.field || EF.type || EF.dev || EF.crop || EF.q); }
 	function efFiltered() {
@@ -391,7 +464,13 @@
 			el.value = EF[map[id]];
 			el.oninput = el.onchange = function () { EF[map[id]] = el.value; entryRows(); };
 		});
-		root.querySelectorAll('#e-filter [data-q]').forEach(function (b) {
+		root.querySelectorAll('.fb-fhead [data-sort]').forEach(function (b) {
+			b.onclick = function () {
+				if (EF.sort === b.dataset.sort) EF.dir = EF.dir === 'asc' ? 'desc' : 'asc'; else { EF.sort = b.dataset.sort; EF.dir = EF.sort === 'date' ? 'desc' : 'asc'; }
+				$('.fb-fhead').innerHTML = efHead(); bindEfilter(); entryRows();
+			};
+		});
+		root.querySelectorAll('.fb-fhead [data-q]').forEach(function (b) {
 			b.onclick = function () {
 				var t = today();
 				EF.to = t;
@@ -399,7 +478,7 @@
 				$('#ef-from').value = EF.from; $('#ef-to').value = EF.to; entryRows();
 			};
 		});
-		$('#ef-reset').onclick = function () { EF = { from: '', to: '', field: '', type: '', dev: '', crop: '', q: '', sort: 'date', dir: 'desc' }; bindEfilter(); entryRows(); };
+		$('#ef-reset').onclick = function () { EF = { from: '', to: '', field: '', type: '', dev: '', crop: '', q: '', sort: 'date', dir: 'desc' }; $('.fb-fhead').innerHTML = efHead(); bindEfilter(); entryRows(); };
 		$('#ef-pdf').onclick = function () { openPdf({ from: EF.from, to: EF.to, field_id: EF.field, type: EF.type, device_id: EF.dev, crop: EF.crop, q: EF.q }); };
 	}
 	function openPdf(p, sub) {
@@ -659,15 +738,18 @@
 		var list = ps.length ? '<p><small>Bereits geplant: ' + ps.map(function (x) { return '<a href="#" class="fb-pe" data-id="' + x.id + '">' + esc(x.crop) + '</a>'; }).join(', ') + '</small></p>' : '';
 		$('#p-form').innerHTML = '<div class="fb-col" style="margin-top:16px;max-width:720px"><strong>' + esc(f.name) + ' · ' + y + (p.id ? '' : ' · neue Kultur') + '</strong>' + list +
 			'<div class="fb-grid2"><div><label>Kultur</label><input id="p-crop" list="p-croplist" value="' + esc(p.crop) + '"><datalist id="p-croplist">' + knownCrops() + '</datalist></div><div><label>Sorte</label><input id="p-var" value="' + esc(p.variety) + '"></div></div>' +
+			'<div class="fb-grid2"><div><label>EPPO-Code</label><input id="p-eppo" maxlength="10" style="text-transform:uppercase" value="' + esc(p.eppo_code || '') + '"></div><div><small>Wird aus der Kultur vorgeschlagen (Liste vorläufig, bitte prüfen: <a href="https://gd.eppo.int" target="_blank" rel="noopener">gd.eppo.int</a>).</small></div></div>' +
 			'<div class="fb-grid3"><div><label>Aussaat / Pflanzung</label><input type="date" id="p-sow" value="' + esc(p.sow_date || '') + '"></div><div><label>Ernte</label><input type="date" id="p-har" value="' + esc(p.harvest_date || '') + '"></div><div><label>Status</label><select id="p-st">' + opt(PSTATUS) + '</select></div></div>' +
 			'<label>Bemerkung</label><input id="p-notes" value="' + esc(p.notes || '') + '">' +
 			(w ? '<button class="fb-btn" id="p-save">Speichern</button> ' + (p.id ? '<button class="fb-btn sec" id="p-del">Löschen</button> ' : '') + '<button class="fb-btn sec" id="p-close">Schließen</button>' : '') + '</div>';
 		$('#p-st').value = p.status;
+		var pe = $('#p-eppo'); pe.dataset.auto = p.eppo_code ? '' : eppoFor(p.crop);
+		$('#p-crop').oninput = function () { var c = eppoFor(this.value); if (pe.value === '' || pe.value === (pe.dataset.auto || '')) { pe.value = c; pe.dataset.auto = c; } };
 		root.querySelectorAll('.fb-pe').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); planForm(fid, y, +a.dataset.id); }; });
 		var sv = $('#p-save'); if (!sv) return;
 		var fin = function () { state.selPlan = null; load(); };
 		sv.onclick = function () {
-			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { plan_id: p.id || 0, field_id: fid, year: y, crop: $('#p-crop').value, variety: $('#p-var').value, sow_date: $('#p-sow').value, harvest_date: $('#p-har').value, status: $('#p-st').value, notes: $('#p-notes').value } }).then(fin).catch(function (e) { msg(e.message, true); });
+			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { plan_id: p.id || 0, field_id: fid, year: y, crop: $('#p-crop').value, variety: $('#p-var').value, eppo_code: $('#p-eppo').value, sow_date: $('#p-sow').value, harvest_date: $('#p-har').value, status: $('#p-st').value, notes: $('#p-notes').value } }).then(fin).catch(function (e) { msg(e.message, true); });
 		};
 		$('#p-close').onclick = function () { state.selPlan = null; $('#p-form').innerHTML = ''; };
 		var dl = $('#p-del'); if (dl) dl.onclick = function () { if (confirm('Planung löschen?')) api('/farms/' + state.farm.id + '/plans/' + p.id, { method: 'DELETE' }).then(fin); };
@@ -675,7 +757,7 @@
 	function knownCrops() {
 		var seen = {}, out = [];
 		state.plans.map(function (p) { return p.crop; }).concat(state.fields.map(function (f) { return f.crop; })).concat(state.entries.map(function (e) { return e.crop; })).forEach(function (c) { if (c && !seen[c.toLowerCase()]) { seen[c.toLowerCase()] = 1; out.push(c); } });
-		['Winterweizen', 'Wintergerste', 'Roggen', 'Hafer', 'Mais', 'Sojabohne', 'Raps', 'Kartoffel', 'Zuckerrübe', 'Kleegras', 'Luzerne', 'Wein', 'Apfel', 'Grünland'].forEach(function (c) { if (!seen[c.toLowerCase()]) out.push(c); });
+		CROPS.forEach(function (c) { if (!seen[c[0].toLowerCase()]) { seen[c[0].toLowerCase()] = 1; out.push(c[0]); } });
 		return out.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
 	}
 
@@ -703,12 +785,29 @@
 			'<hr><strong>Kennungen</strong><p><small>Betriebsnummer, UID oder Bio-Kontrollnummer je Land. Für Flächen im Ausland trage die dortige Nummer ein.</small></p>' +
 			'<ul class="fb-list">' + (list || '<li style="cursor:default">Noch keine Kennungen.</li>') + '</ul>' +
 			(own ? '<div class="fb-grid3"><div><label>Land</label><select id="i-country">' + countryOpts(false) + '</select></div><div><label>Art</label><select id="i-kind">' + opt(IDKINDS) + '</select></div><div><label>Nummer</label><input id="i-num"></div></div><button class="fb-btn" id="i-add">Kennung hinzufügen</button>' : '') +
+			(own ? '<hr><strong>Mitglieder</strong><p><small>Inhaber dürfen alles. Mitarbeiter erfassen und ändern, aber nichts löschen. „Nur lesen“ sieht alles, ändert nichts. Die Person braucht bereits ein Konto.</small></p><div id="b-members">…</div>' +
+				'<div class="fb-grid3"><div><label>E-Mail</label><input id="m-mail" type="email"></div><div><label>Rolle</label><select id="m-role"><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div></div><button class="fb-btn" id="m-add">Mitglied hinzufügen</button>' : '') +
 			'</div></div>';
 		if (!own) return;
+		memberList();
+		$('#m-add').onclick = function () { api('/farms/' + state.farm.id + '/members', { method: 'POST', body: { email: $('#m-mail').value, role: $('#m-role').value } }).then(function (r) { $('#m-mail').value = ''; msg(r.message || 'Gespeichert.'); memberList(); }).catch(function (e) { msg(e.message, true); }); };
 		$('#b-country').value = state.settings.country || 'AT'; $('#i-country').value = state.settings.country || 'AT';
 		$('#b-country').onchange = function () { api('/farms/' + state.farm.id + '/settings', { method: 'POST', body: { country: this.value } }).then(load); };
 		$('#i-add').onclick = function () { api('/farms/' + state.farm.id + '/idents', { method: 'POST', body: { country: $('#i-country').value, kind: $('#i-kind').value, number: $('#i-num').value } }).then(load).catch(function (e) { msg(e.message, true); }); };
 		root.querySelectorAll('.fb-btn.del').forEach(function (b) { b.onclick = function () { if (confirm('Kennung entfernen?')) api('/farms/' + state.farm.id + '/idents/' + b.dataset.id, { method: 'DELETE' }).then(load); }; });
+	}
+
+	var MROLES = { owner: 'Inhaber', worker: 'Mitarbeiter', viewer: 'Nur lesen' };
+	function memberList() {
+		var box = $('#b-members'); if (!box) return;
+		var base = '/farms/' + state.farm.id + '/members';
+		api(base).then(function (r) {
+			box.innerHTML = '<ul class="fb-list">' + r.members.map(function (m) {
+				return '<li style="cursor:default"><span>' + esc(m.name) + '<br><small>' + esc(m.email) + '</small></span><span><select class="m-role" data-id="' + m.user_id + '" style="width:auto">' + Object.keys(MROLES).map(function (k) { return '<option value="' + k + '"' + (k === m.role ? ' selected' : '') + '>' + MROLES[k] + '</option>'; }).join('') + '</select> <button class="fb-btn sec m-del" data-id="' + m.user_id + '" title="Entfernen">×</button></span></li>';
+			}).join('') + '</ul>';
+			box.querySelectorAll('.m-role').forEach(function (sel) { sel.onchange = function () { api(base + '/' + sel.dataset.id, { method: 'POST', body: { role: sel.value } }).then(memberList).catch(function (e) { msg(e.message, true); memberList(); }); }; });
+			box.querySelectorAll('.m-del').forEach(function (b) { b.onclick = function () { if (confirm('Mitglied aus dem Betrieb entfernen?')) api(base + '/' + b.dataset.id, { method: 'DELETE' }).then(function () { if (+b.dataset.id === r.me) load(); else memberList(); }).catch(function (e) { msg(e.message, true); }); }; });
+		}).catch(function (e) { box.innerHTML = esc(e.message); });
 	}
 
 	/* ---------- Geräte ---------- */

@@ -98,7 +98,7 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-plan th.fb-cur{background:var(--g1);color:#fff}
 .fb-cell{cursor:pointer}
 .fb-cell:hover{background:var(--g3)}
-.fb-pc{background:var(--g3);border-left:4px solid var(--g2);border-radius:8px;padding:6px 9px;margin-bottom:5px;font-weight:600}
+.fb-pc{background:var(--g3);border-left:4px solid var(--g2);border-radius:0;padding:6px 9px;margin-bottom:5px;font-weight:600}
 .fb-pc.angebaut{border-left-color:var(--amb)}
 .fb-pc.abgeschlossen{opacity:.65}
 .fb-plus{color:var(--mut);font-size:1.4rem;opacity:.5}
@@ -147,3 +147,9 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-legal a{color:var(--mut)}
 .fb-legal details{margin-top:6px}
 .fb-legal summary{cursor:pointer}
+.fb-fhead .fb-sort button{all:unset;cursor:pointer;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit}
+.fb-fhead .fb-sort.on{color:var(--acc)}
+.fb-fhead .fb-filters th{background:var(--card);text-transform:none;letter-spacing:0;font-weight:400;position:static;padding:6px 8px;border-bottom:1px solid var(--line);min-width:120px}
+.fb-fhead .fb-filters input,.fb-fhead .fb-filters select{padding:6px 8px;font-size:.88rem;margin:0 0 4px}
+.fb-fhead .fb-quick{margin:0}
+.fb-fhead .fb-quick button,.fb-fhead #ef-reset,.fb-fhead #ef-pdf{background:var(--inp);border:1px solid var(--line);border-radius:0;padding:4px 8px;font-size:.8rem;cursor:pointer;color:var(--ink);margin:0 4px 4px 0}

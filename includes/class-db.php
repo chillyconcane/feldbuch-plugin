@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '9';
+	const DB_VERSION = '10';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -126,6 +126,7 @@ class Feldbuch_DB {
 			crop VARCHAR(120) NOT NULL DEFAULT '',
 			variety VARCHAR(120) NOT NULL DEFAULT '',
 			sow_date DATE NULL,
+			eppo_code VARCHAR(10) NOT NULL DEFAULT '',
 			harvest_date DATE NULL,
 			status VARCHAR(12) NOT NULL DEFAULT 'geplant',
 			notes TEXT NULL,
@@ -324,6 +325,76 @@ class Feldbuch_DB {
 			return; // bestehende Mitglieder (auch Inhaber) werden nicht verändert
 		}
 		$wpdb->insert( self::t( 'farm_user' ), array( 'farm_id' => $farm_id, 'user_id' => $user_id, 'role' => $role ) );
+	}
+
+	/** Mitglieder eines Betriebs mit Rolle. */
+	public static function members( $farm_id ) {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT user_id, role FROM ' . self::t( 'farm_user' ) . ' WHERE farm_id=%d', $farm_id ) );
+		$out  = array();
+		foreach ( $rows as $r ) {
+			$u = get_userdata( (int) $r->user_id );
+			if ( ! $u ) {
+				continue;
+			}
+			$out[] = array( 'user_id' => (int) $r->user_id, 'name' => $u->display_name, 'email' => $u->user_email, 'role' => $r->role );
+		}
+		usort( $out, function ( $a, $b ) {
+			return strcasecmp( $a['name'], $b['name'] );
+		} );
+		return $out;
+	}
+
+	public static function owner_count( $farm_id ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( 'farm_user' ) . " WHERE farm_id=%d AND role='owner'", $farm_id ) );
+	}
+
+	/** Rolle eines Mitglieds ändern. Der letzte Inhaber bleibt Inhaber. */
+	public static function set_role( $farm_id, $user_id, $role ) {
+		global $wpdb;
+		$cur = self::role( $farm_id, $user_id );
+		if ( null === $cur || ! in_array( $role, array( 'owner', 'worker', 'viewer' ), true ) ) {
+			return new WP_Error( 'feldbuch_member', 'Mitglied oder Rolle ungültig.', array( 'status' => 400 ) );
+		}
+		if ( 'owner' === $cur && 'owner' !== $role && self::owner_count( $farm_id ) < 2 ) {
+			return new WP_Error( 'feldbuch_last_owner', 'Der letzte Inhaber kann nicht herabgestuft werden.', array( 'status' => 409 ) );
+		}
+		$wpdb->update( self::t( 'farm_user' ), array( 'role' => $role ), array( 'farm_id' => $farm_id, 'user_id' => $user_id ) );
+		return true;
+	}
+
+	/** Mitglied entfernen. Der letzte Inhaber bleibt. */
+	public static function remove_member( $farm_id, $user_id ) {
+		global $wpdb;
+		$cur = self::role( $farm_id, $user_id );
+		if ( null === $cur ) {
+			return new WP_Error( 'feldbuch_member', 'Mitglied nicht gefunden.', array( 'status' => 404 ) );
+		}
+		if ( 'owner' === $cur && self::owner_count( $farm_id ) < 2 ) {
+			return new WP_Error( 'feldbuch_last_owner', 'Der letzte Inhaber kann nicht entfernt werden.', array( 'status' => 409 ) );
+		}
+		$wpdb->delete( self::t( 'farm_user' ), array( 'farm_id' => $farm_id, 'user_id' => $user_id ) );
+		return true;
+	}
+
+	/** Betrieb samt allen zugehörigen Daten endgültig löschen. */
+	public static function delete_farm( $farm_id ) {
+		global $wpdb;
+		$farm_id = (int) $farm_id;
+		foreach ( array( 'maintenance', 'nneed', 'nbalance', 'plan', 'entry', 'device', 'field', 'farm_ident', 'farm_user' ) as $tbl ) {
+			$wpdb->delete( self::t( $tbl ), array( 'farm_id' => $farm_id ) );
+		}
+		$wpdb->delete( self::t( 'farm' ), array( 'id' => $farm_id ) );
+	}
+
+	public static function farm_counts( $farm_id ) {
+		global $wpdb;
+		$c = array();
+		foreach ( array( 'field', 'entry', 'device', 'plan' ) as $tbl ) {
+			$c[ $tbl ] = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( $tbl ) . ' WHERE farm_id=%d', $farm_id ) );
+		}
+		return $c;
 	}
 
 	public static function get_farm( $farm_id ) {
