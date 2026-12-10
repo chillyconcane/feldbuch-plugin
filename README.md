@@ -7,6 +7,11 @@ Betriebsdokumentation für die Landwirtschaft (DACH): Flächen (Schläge, Rieden
 2. Einstellungen → Feldbuch: Betrieb anlegen, ggf. Community-Anmeldung erlauben.
 3. Auf einer Seite den Shortcode `[feldbuch]` einfügen. Nutzung nur für angemeldete Benutzer.
 
+## Planung, Erträge, Land und Bio
+- **Planung:** mehrjährige Kulturplanung je Fläche (5 Jahre sichtbar), Hinweis auf Selbstfolge. Die Plan-Kultur wird im Eintragsformular vorgeschlagen.
+- **Erträge:** Menge und Ertrag je Hektar je Fläche und Jahr, aus den Ernte-Einträgen, mit Vergleich zum Vorjahr.
+- **Land je Fläche** (auch EU-Ausland) und **Bio-Status je Fläche** (konventionell, Umstellung, Bio, mit Datum). Betrieb: Land und Kennungen (Betriebsnummer, UID, Bio-Kontrollnummer je Land).
+
 ## Betriebsarten (gleiches Modell)
 - **Eigene Installation:** Ein Betrieb, wenige Benutzer. Admin legt den Betrieb an.
 - **Community / zentral:** „Angemeldete Benutzer dürfen selbst einen Betrieb anlegen“ aktivieren. Daten sind strikt je Betrieb getrennt (Tabelle `farm_user`); jede REST-Abfrage prüft die Mitgliedschaft.
