@@ -13,7 +13,7 @@ class Feldbuch_Updater {
 	const TRANSIENT = 'feldbuch_latest_release';
 
 	public static function init() {
-		add_action( 'load-update-core.php', array( __CLASS__, 'maybe_flush' ) );
+		add_action( 'load-update-core.php', array( __CLASS__, 'maybe_flush' ), 1 );
 		add_filter( 'pre_set_site_transient_update_plugins', array( __CLASS__, 'check' ) );
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto' ), 10, 2 );
 		add_filter( 'plugins_api', array( __CLASS__, 'info' ), 10, 3 );
