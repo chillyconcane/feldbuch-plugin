@@ -46,7 +46,7 @@ class Feldbuch_Planning {
 
 	public static function plan_save( $req ) {
 		global $wpdb;
-		$farm = (int) $req['id'];
+		$farm = (int) ( $req->get_url_params()['id'] ?? 0 );
 		$p    = $req->get_json_params() ?: $req->get_params();
 		$fid  = (int) ( $p['field_id'] ?? 0 );
 		$year = (int) ( $p['year'] ?? 0 );
@@ -71,7 +71,7 @@ class Feldbuch_Planning {
 			'status'       => in_array( $p['status'] ?? '', self::STATUS, true ) ? $p['status'] : 'geplant',
 			'notes'        => sanitize_textarea_field( (string) ( $p['notes'] ?? '' ) ),
 		);
-		$pid = (int) ( $p['id'] ?? 0 );
+		$pid = (int) ( $p['plan_id'] ?? $p['id'] ?? 0 );
 		if ( $pid ) {
 			$wpdb->update( Feldbuch_DB::t( 'plan' ), $data, array( 'id' => $pid, 'farm_id' => $farm ) );
 			return array( 'id' => $pid );

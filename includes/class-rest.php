@@ -67,7 +67,7 @@ class Feldbuch_REST {
 		if ( ! is_user_logged_in() ) {
 			return null;
 		}
-		return Feldbuch_DB::role( (int) $req['id'], get_current_user_id() );
+		return Feldbuch_DB::role( (int) ( $req->get_url_params()['id'] ?? 0 ), get_current_user_id() );
 	}
 
 	public static function perm_read( $req ) {
