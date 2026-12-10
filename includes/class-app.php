@@ -15,7 +15,8 @@ class Feldbuch_App {
 		if ( ! Feldbuch_Invite::valid_token_format( $join ) ) {
 			$join = '';
 		}
-		if ( ! is_user_logged_in() && '' === $join ) {
+		$pwa = isset( $_GET['source'] ) && 'pwa' === $_GET['source']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! is_user_logged_in() && '' === $join && ! $pwa ) {
 			return '<p>Bitte <a href="' . esc_url( wp_login_url( get_permalink() ) ) . '">anmelden</a>, um agridoc zu nutzen.</p>';
 		}
 		$u = FELDBUCH_URL . 'assets/';
@@ -25,15 +26,23 @@ class Feldbuch_App {
 		wp_enqueue_script( 'fb-leaflet', $u . 'vendor/leaflet/leaflet.js', array(), '1.9.4', true );
 		wp_enqueue_script( 'fb-draw', $u . 'vendor/leaflet-draw/leaflet.draw.js', array( 'fb-leaflet' ), '1.0.4', true );
 		wp_enqueue_script( 'fb-shp', $u . 'vendor/shp/shp.min.js', array(), '6', true );
+		wp_enqueue_style( 'fb-schemes', $u . 'schemes.css', array( 'fb-app' ), FELDBUCH_VERSION );
+		wp_enqueue_style( 'fb-setup', $u . 'setup.css', array( 'fb-app' ), FELDBUCH_VERSION );
+		wp_enqueue_script( 'fb-prefs', $u . 'prefs.js', array(), FELDBUCH_VERSION, true );
+		wp_enqueue_script( 'fb-setup', $u . 'setup.js', array( 'fb-qr' ), FELDBUCH_VERSION, true );
 		wp_enqueue_script( 'fb-qr', $u . 'vendor/qrcode/qrcode.js', array(), '2.0.4', true );
-		wp_enqueue_script( 'fb-app', $u . 'app.js', array( 'fb-draw', 'fb-shp', 'fb-qr' ), FELDBUCH_VERSION, true );
+		wp_enqueue_script( 'fb-app', $u . 'app.js', array( 'fb-draw', 'fb-shp', 'fb-qr', 'fb-prefs', 'fb-setup' ), FELDBUCH_VERSION, true );
 		wp_localize_script(
 			'fb-app',
 			'FELDBUCH',
 			array(
 				'rest'        => esc_url_raw( rest_url( Feldbuch_REST::NS ) ),
-				'nonce'       => wp_create_nonce( 'wp_rest' ),
+				'nonce'       => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
 				'join'        => $join,
+				'pwa'         => $pwa && ! is_user_logged_in(),
+				'scheme'      => is_user_logged_in() ? (string) get_user_meta( get_current_user_id(), 'feldbuch_scheme', true ) : '',
+				'logo'        => $u . 'agridoc-logo.svg',
+				'version'     => FELDBUCH_VERSION,
 				'loggedIn'    => is_user_logged_in(),
 				'loginUrl'    => wp_login_url( '' !== $join ? add_query_arg( Feldbuch_Invite::PARAM, $join, get_permalink() ) : get_permalink() ),
 				'appUrl'      => esc_url_raw( get_permalink() ),
