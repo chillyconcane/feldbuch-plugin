@@ -41,3 +41,11 @@ Im Formular „Neuer Eintrag" (Tätigkeit Pflanzenschutz) steht über „Mittel 
 ## Kartenansichten
 
 Satellit (Esri), OpenStreetMap, basemap.at (Standard, Grau, Orthofoto; Datenquelle: basemap.at, CC BY 4.0) und als Überlagerung die Katastralmappe des BEV (Grundstücke, ab Zoomstufe 13; © BEV, CC BY 4.0). Die Karten-Kacheln werden direkt vom Browser der Nutzer bei den Anbietern geladen (siehe Datenschutzhinweis).
+
+### Etikett-Foto (lokale Texterkennung)
+
+Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsnamen direkt im Browser (Tesseract, Apache-2.0, ca. 5 MB, wird erst bei Bedarf geladen). Das Foto wird nicht übertragen. Die erkannten Angaben werden im BAES-Register gesucht, der Nutzer bestätigt das Mittel. Lizenzen: `assets/vendor/tesseract/`.
+
+### Kennung je Fläche, Werkzeugleiste
+
+Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Nutzer ohne Admin-Rechte sehen die WordPress-Werkzeugleiste nicht (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar', '__return_false' )`).

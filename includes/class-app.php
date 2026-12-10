@@ -30,6 +30,7 @@ class Feldbuch_App {
 				'nonce'       => wp_create_nonce( 'wp_rest' ),
 				'canCreate'   => current_user_can( 'manage_options' ) || (bool) get_option( 'feldbuch_allow_signup', 0 ),
 				'leafletImgs' => $u . 'vendor/leaflet/images/',
+				'ocr'         => $u . 'vendor/tesseract/',
 			)
 		);
 		return '<div id="feldbuch-app" class="fb-app"><p>Feldbuch wird geladen …</p></div>';

@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '6';
+	const DB_VERSION = '7';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -65,6 +65,7 @@ class Feldbuch_DB {
 			country CHAR(2) NOT NULL DEFAULT '',
 			organic VARCHAR(10) NOT NULL DEFAULT 'konv',
 			organic_since DATE NULL,
+			ident_id BIGINT UNSIGNED NULL DEFAULT NULL,
 			geojson LONGTEXT NULL,
 			area_ha DECIMAL(10,4) NOT NULL DEFAULT 0,
 			notes TEXT NULL,
@@ -174,8 +175,21 @@ class Feldbuch_DB {
 		) $c;" );
 
 		self::backfill_uuids();
+		self::backfill_idents();
 		Feldbuch_Identity::install_id();
 		update_option( 'feldbuch_db_version', self::DB_VERSION );
+	}
+
+	/** Bestehende Flächen ohne Kennung bekommen die Betriebsnummer ihres Landes (nur wenn eindeutig), sonst bleibt das Feld leer. */
+	private static function backfill_idents() {
+		global $wpdb;
+		$fields = $wpdb->get_results( 'SELECT f.id, f.farm_id, IF(f.country=\'\', fa.country, f.country) AS cc FROM ' . self::t( 'field' ) . ' f JOIN ' . self::t( 'farm' ) . ' fa ON fa.id=f.farm_id WHERE f.ident_id IS NULL' );
+		foreach ( (array) $fields as $f ) {
+			$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::t( 'farm_ident' ) . " WHERE farm_id=%d AND country=%s AND kind='betriebsnr'", $f->farm_id, $f->cc ) );
+			if ( 1 === count( $ids ) ) {
+				$wpdb->update( self::t( 'field' ), array( 'ident_id' => (int) $ids[0] ), array( 'id' => (int) $f->id ) );
+			}
+		}
 	}
 
 	/** Betriebsnummer vergleichbar machen: Großbuchstaben, ohne Leerzeichen und Trennzeichen. Leer = keine Nummer. */
