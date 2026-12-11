@@ -39,6 +39,7 @@ class Feldbuch_REST {
 		$r( '/farms/(?P<id>\d+)/fields/import', 'POST', array( __CLASS__, 'fields_import' ), array( __CLASS__, 'perm_write' ), $farm );
 		$r( '/farms/(?P<id>\d+)/fields/(?P<fid>\d+)', 'POST', array( __CLASS__, 'field_update' ), array( __CLASS__, 'perm_write' ), $farm );
 		$r( '/farms/(?P<id>\d+)/fields/(?P<fid>\d+)', 'DELETE', array( __CLASS__, 'field_delete' ), array( __CLASS__, 'perm_owner' ), $farm );
+		$r( '/farms/(?P<id>\d+)/fields/(?P<fid>\d+)/parcels/(?P<pid>\d+)', 'DELETE', array( __CLASS__, 'field_parcel_remove' ), array( __CLASS__, 'perm_owner' ), $farm );
 
 		$r( '/farms/(?P<id>\d+)/entries', 'GET', array( __CLASS__, 'entries_list' ), array( __CLASS__, 'perm_read' ), $farm );
 		$r( '/farms/(?P<id>\d+)/entries', 'POST', array( __CLASS__, 'entries_create' ), array( __CLASS__, 'perm_write' ), $farm );
@@ -144,7 +145,17 @@ class Feldbuch_REST {
 	}
 
 	public static function parcel_at( $req ) {
-		return Feldbuch_Geo::parcel( (float) $req->get_param( 'lat' ), (float) $req->get_param( 'lng' ) );
+		$res = Feldbuch_Geo::parcel( (float) $req->get_param( 'lat' ), (float) $req->get_param( 'lng' ) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		$res['existing'] = array_map(
+			function ( $f ) {
+				return array( 'id' => (int) $f->id, 'name' => $f->name );
+			},
+			Feldbuch_DB::fields_with_parcel( (int) $req['id'], $res['kg'], $res['gnr'] )
+		);
+		return $res;
 	}
 
 	public static function members_list( $req ) {
@@ -191,10 +202,17 @@ class Feldbuch_REST {
 
 	public static function fields_list( $req ) {
 		global $wpdb;
-		$rows = $wpdb->get_results(
+		$rows    = $wpdb->get_results(
 			$wpdb->prepare( 'SELECT * FROM ' . Feldbuch_DB::t( 'field' ) . ' WHERE farm_id=%d AND archived=0 ORDER BY name', (int) $req['id'] )
 		);
-		return array_map( array( __CLASS__, 'field_out' ), $rows );
+		$parcels = self::parcels_by_field( (int) $req['id'] );
+		$out     = array();
+		foreach ( $rows as $row ) {
+			$f              = self::field_out( $row );
+			$f['parcels']   = $parcels[ (int) $row->id ] ?? array();
+			$out[]          = $f;
+		}
+		return $out;
 	}
 
 	private static function field_data( $p, $require_geo, $farm_id = 0 ) {
@@ -240,15 +258,39 @@ class Feldbuch_REST {
 
 	public static function field_create( $req ) {
 		global $wpdb;
-		$data = self::field_data( $req->get_json_params() ?: $req->get_params(), true, (int) ( $req->get_url_params()['id'] ?? 0 ) );
+		$farm    = (int) $req['id'];
+		$p       = $req->get_json_params() ?: $req->get_params();
+		$data    = self::field_data( $p, true, $farm );
 		if ( is_wp_error( $data ) ) {
 			return $data;
 		}
-		$data['linked_id']  = self::link_ok( ( $req->get_json_params() ?: array() )['linked_id'] ?? 0, (int) $req['id'], 0 );
-		$data['farm_id']    = (int) $req['id'];
+		$parcels = self::parcels_param( $p );
+		$allow   = ! empty( $p['allow_duplicate'] );
+		if ( $parcels && ! $allow ) {
+			foreach ( $parcels as $x ) {
+				$existing = Feldbuch_DB::fields_with_parcel( $farm, $x['kg'], $x['gnr'] );
+				if ( $existing ) {
+					return new WP_Error( 'feldbuch_parcel_dup', 'Dieses Grundstück ist schon als Fläche »' . $existing[0]->name . '« angelegt.', array( 'status' => 409 ) );
+				}
+			}
+		}
+		$data['farm_id']    = $farm;
 		$data['created_at'] = current_time( 'mysql' );
 		$wpdb->insert( Feldbuch_DB::t( 'field' ), Feldbuch_Identity::stamp( $data ) );
-		return array( 'id' => (int) $wpdb->insert_id, 'area_ha' => (float) $data['area_ha'] );
+		$fid = (int) $wpdb->insert_id;
+		foreach ( $parcels as $x ) {
+			$wpdb->insert(
+				Feldbuch_DB::t( 'field_parcel' ),
+				array(
+					'farm_id'  => $farm,
+					'field_id' => $fid,
+					'kg'       => $x['kg'],
+					'gnr'      => $x['gnr'],
+					'added_at' => current_time( 'mysql' ),
+				)
+			);
+		}
+		return array( 'id' => $fid, 'area_ha' => (float) $data['area_ha'], 'parcels' => $parcels );
 	}
 
 	public static function field_update( $req ) {
@@ -271,8 +313,28 @@ class Feldbuch_REST {
 			$wpdb->update( Feldbuch_DB::t( 'field' ), array( 'archived' => 1 ), array( 'id' => $fid, 'farm_id' => $farm ) );
 			return array( 'archived' => true );
 		}
+		$wpdb->delete( Feldbuch_DB::t( 'field_parcel' ), array( 'field_id' => $fid, 'farm_id' => $farm ) );
 		$wpdb->delete( Feldbuch_DB::t( 'field' ), array( 'id' => $fid, 'farm_id' => $farm ) );
 		return array( 'deleted' => true );
+	}
+
+	/** Zuordnung eines Grundstücks zu einer Fläche beenden (Datensatz bleibt mit removed_at erhalten). */
+	public static function field_parcel_remove( $req ) {
+		global $wpdb;
+		$ok = $wpdb->update(
+			Feldbuch_DB::t( 'field_parcel' ),
+			array( 'removed_at' => current_time( 'mysql' ) ),
+			array(
+				'id'         => (int) $req['pid'],
+				'field_id'   => (int) $req['fid'],
+				'farm_id'    => (int) $req['id'],
+				'removed_at' => null,
+			)
+		);
+		if ( ! $ok ) {
+			return new WP_Error( 'feldbuch_parcel', 'Zuordnung nicht gefunden.', array( 'status' => 404 ) );
+		}
+		return array( 'ok' => true );
 	}
 
 	/** Import: Body { features: [ {name, kind?, crop?, ref_nr?, geometry}, ... ] } – vom Browser aus GeoJSON/Shapefile gebaut. */
@@ -767,11 +829,70 @@ class Feldbuch_REST {
 		return array( 'ok' => true );
 	}
 
+	/* ---------- Grundstücke (KG/GNR) ---------- */
+
+	/** Grundstücke je Fläche (aktiv) eines Betriebs: field_id => array( array( 'kg', 'gnr' ) ). */
+	private static function parcels_by_field( $farm_id ) {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT field_id,kg,gnr FROM ' . Feldbuch_DB::t( 'field_parcel' ) . ' WHERE farm_id=%d AND removed_at IS NULL ORDER BY id', (int) $farm_id ) );
+		$out  = array();
+		foreach ( $rows as $r ) {
+			$out[ (int) $r->field_id ][] = array( 'kg' => (string) $r->kg, 'gnr' => (string) $r->gnr );
+		}
+		return $out;
+	}
+
+	/** Prüft und bereinigt die Grundstücksliste aus dem Request (max. 20). */
+	private static function parcels_param( $p ) {
+		$out = array();
+		foreach ( (array) ( $p['parcels'] ?? array() ) as $x ) {
+			if ( ! is_array( $x ) ) {
+				continue;
+			}
+			$kg  = substr( sanitize_text_field( (string) ( $x['kg'] ?? '' ) ), 0, 10 );
+			$gnr = substr( sanitize_text_field( (string) ( $x['gnr'] ?? '' ) ), 0, 30 );
+			if ( '' === $kg && '' === $gnr ) {
+				continue;
+			}
+			$out[ $kg . '|' . $gnr ] = array( 'kg' => $kg, 'gnr' => $gnr );
+		}
+		return array_slice( array_values( $out ), 0, 20 );
+	}
+
+	/** Grundstücke an Einträge hängen (für PDF und Export). */
+	private static function attach_parcels( $entries, $farm_id ) {
+		$map = self::parcels_by_field( $farm_id );
+		foreach ( $entries as $e ) {
+			$e->field_parcels = $map[ (int) $e->field_id ] ?? array();
+		}
+		return $entries;
+	}
+
+	/** Flächenübersicht für den JSON-Export. */
+	private static function fields_overview( $farm_id ) {
+		global $wpdb;
+		$parcels = self::parcels_by_field( $farm_id );
+		$rows    = $wpdb->get_results( $wpdb->prepare( 'SELECT id,uuid,name,ref_nr,area_ha FROM ' . Feldbuch_DB::t( 'field' ) . ' WHERE farm_id=%d AND archived=0 ORDER BY name', (int) $farm_id ) );
+		$out     = array();
+		foreach ( $rows as $f ) {
+			$ps    = $parcels[ (int) $f->id ] ?? array();
+			$out[] = array(
+				'id'                   => $f->uuid,
+				'name'                 => $f->name,
+				'flaeche_ha'           => (float) $f->area_ha,
+				'schlag_feldstuecksnr' => $f->ref_nr,
+				'kg'                   => array_column( $ps, 'kg' ),
+				'gnr'                  => array_column( $ps, 'gnr' ),
+			);
+		}
+		return $out;
+	}
+
 	/* ---------- PDF ---------- */
 
 	public static function pdf( $req ) {
 		$farm    = Feldbuch_DB::get_farm( (int) $req['id'] );
-		$entries = self::query_entries( $req, 5000 );
+		$entries = self::attach_parcels( self::query_entries( $req, 5000 ), (int) $req['id'] );
 		Feldbuch_PDF::render_report( $farm, $entries, (string) $req->get_param( 'from' ), (string) $req->get_param( 'to' ) );
 		exit;
 	}
@@ -780,8 +901,8 @@ class Feldbuch_REST {
 	public static function export( $req ) {
 		$farm = Feldbuch_DB::get_farm( (int) $req['id'] );
 		$json = 'json' === (string) $req->get_param( 'format' );
-		$rows = array_reverse( self::query_entries( $req, 100000 ) );
-		$head = array( 'id', 'status', 'berichtigung_zu', 'berichtigt_durch', 'datum', 'uhrzeit', 'taetigkeit', 'flaeche', 'flaeche_nr', 'flaeche_id', 'flaeche_ha', 'lage_lat', 'lage_lng', 'kultur', 'eppo_code', 'bbch', 'mittel', 'zulassungsnr', 'anwendungsart', 'menge_je_ha', 'einheit', 'behandelte_flaeche_ha', 'gesamtmenge', 'wartefrist_tage', 'grund', 'anwender', 'witterung', 'geraet', 'geraet_verbunden', 'betriebsstunden', 'bemerkung', 'erfasst_am', 'erfasst_von', 'storniert_am', 'storniert_von' );
+		$rows = self::attach_parcels( array_reverse( self::query_entries( $req, 100000 ) ), (int) $req['id'] );
+		$head = array( 'id', 'status', 'berichtigung_zu', 'berichtigt_durch', 'datum', 'uhrzeit', 'taetigkeit', 'flaeche', 'flaeche_nr', 'kg', 'gnr', 'schlag_feldstuecksnr', 'flaeche_id', 'flaeche_ha', 'lage_lat', 'lage_lng', 'kultur', 'eppo_code', 'bbch', 'mittel', 'zulassungsnr', 'anwendungsart', 'menge_je_ha', 'einheit', 'behandelte_flaeche_ha', 'gesamtmenge', 'wartefrist_tage', 'grund', 'anwender', 'witterung', 'geraet', 'geraet_verbunden', 'betriebsstunden', 'bemerkung', 'erfasst_am', 'erfasst_von', 'storniert_am', 'storniert_von' );
 		$out  = array();
 		foreach ( $rows as $e ) {
 			$c     = $e->geojson ? Feldbuch_Geo::center( $e->geojson ) : null;
@@ -795,6 +916,9 @@ class Feldbuch_REST {
 				'taetigkeit'            => Feldbuch_PDF::type_label( $e->type ),
 				'flaeche'               => $e->field_name,
 				'flaeche_nr'            => $e->field_ref,
+				'kg'                    => implode( '; ', array_column( $e->field_parcels, 'kg' ) ),
+				'gnr'                   => implode( '; ', array_column( $e->field_parcels, 'gnr' ) ),
+				'schlag_feldstuecksnr'  => $e->field_ref,
 				'flaeche_id'            => $e->field_uuid,
 				'flaeche_ha'            => null !== $e->field_area ? (float) $e->field_area : '',
 				'lage_lat'              => $c ? $c[0] : '',
@@ -829,6 +953,8 @@ class Feldbuch_REST {
 			// Im JSON zusätzlich die Flächengeometrie (GeoJSON) bei Pflanzenschutz-Einträgen
 			foreach ( $out as $i => $o ) {
 				$o['geometrie'] = $rows[ $i ]->geojson ? json_decode( $rows[ $i ]->geojson, true ) : null;
+				$o['kg']        = array_column( $rows[ $i ]->field_parcels, 'kg' );
+				$o['gnr']       = array_column( $rows[ $i ]->field_parcels, 'gnr' );
 				$out[ $i ]      = $o;
 			}
 			header( 'Content-Type: application/json; charset=utf-8' );
@@ -839,6 +965,7 @@ class Feldbuch_REST {
 					'version'     => 1,
 					'exportiert'  => gmdate( 'c' ),
 					'betrieb'     => $farm ? array( 'name' => $farm->name, 'betriebsnummer' => $farm->betriebsnummer, 'id' => $farm->uuid ) : null,
+					'flaechen'    => self::fields_overview( (int) $req['id'] ),
 					'eintraege'   => $out,
 				),
 				JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT

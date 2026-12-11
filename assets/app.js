@@ -5,7 +5,7 @@
 	L.Icon.Default.imagePath = C.leafletImgs;
 
 	var state = { farms: [], farm: null, fields: [], entries: [], devices: [], plans: [], idents: [], yields: [], settings: { region: '', country: 'AT', regions: [] }, planFrom: new Date().getFullYear() - 1, ertFrom: new Date().getFullYear() - 2, selPlan: null, tab: 'eintraege', sel: null, selDev: null, nYear: new Date().getFullYear(), corr: null };
-	var map, drawn, fieldLayer, tmpGeo = null;
+	var map, drawn, fieldLayer, tmpGeo = null, tmpParcels = [], tmpAllowDup = false;
 
 	var TYPES = { pflanzenschutz: 'Pflanzenschutz', pflanzenstaerkung: 'Pflanzenstärkung/Biologika', duengung: 'Düngung', bewaesserung: 'Bewässerung', bodenbearbeitung: 'Bodenbearbeitung', beikraut: 'Beikrautregulierung', aussaat: 'Aussaat', pflanzung: 'Pflanzung', schnitt: 'Schnitt/Laubarbeit', mahd: 'Mahd/Mulchen', beweidung: 'Beweidung', rodung: 'Rodung/Entnahme', bodenprobe: 'Bodenprobe/Analyse', kontrolle: 'Kontrolle/Monitoring', ernte: 'Ernte', sonstiges: 'Sonstiges' };
 	var CFG = {
@@ -118,6 +118,12 @@
 	function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 	function fmtDate(s) { var p = s.split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
 	function fmtNum(n, d) { return n == null || n === '' ? '' : Number(n).toLocaleString('de-AT', { maximumFractionDigits: d == null ? 3 : d }); }
+	function userMenu() {
+		if (!C.loggedIn) return '';
+		return '<details class="fb-user"><summary>Konto</summary><div class="fb-user-menu">' +
+			(C.isAdmin ? '<a href="' + esc(C.adminUrl) + '">WordPress-Verwaltung</a>' : '') +
+			'<a href="' + esc(C.logoutUrl) + '">Abmelden</a></div></details>';
+	}
 
 	/* Zugangs-Token dieses Geräts (installierte App, Handy/Tablet/PC verbinden). */
 	function getTok() { try { return localStorage.getItem('fb_token') || ''; } catch (e) { return ''; } }
@@ -230,7 +236,7 @@
 			betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'
 		};
 		function svg(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICO[k] + '</svg>'; }
-		root.innerHTML = '<div class="fb-head"><div class="fb-logo"><img src="' + esc(FELDBUCH.icon || '') + '" alt="agridoc"></div><div><small>agridoc</small>' + farmSel + '</div></div><div class="fb-shell"><div class="fb-tabs">' +
+		root.innerHTML = '<div class="fb-head"><div class="fb-logo"><img src="' + esc(FELDBUCH.icon || '') + '" alt="agridoc"></div><div><small>agridoc</small>' + farmSel + '</div>' + userMenu() + '</div><div class="fb-shell"><div class="fb-tabs">' +
 			['eintraege:Einträge', 'planung:Planung', 'flaechen:Flächen', 'ertraege:Erträge', 'stickstoff:Stickstoff', 'geraete:Geräte', 'export:Export', 'betrieb:Betrieb'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
 			'</div><div class="fb-main"><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div></div></div>' + legalHtml();
 		root.querySelectorAll('.fb-tabs button').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
@@ -242,18 +248,19 @@
 	function viewFields() {
 		var w = canWrite();
 		$('#fb-body').innerHTML = '<div class="fb-col fb-above">' +
-			'<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + (f.country ? ' · ' + esc(f.country) : '') + identTxt(f) + '</small></span><span>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? '<br>' + chip(ORGANIC[f.organic], f.organic === 'bio' ? 'good' : 'warn') : '') + '</span></li>'; }).join('') + '</ul>' +
+			'<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + (f.country ? ' · ' + esc(f.country) : '') + identTxt(f) + '</small>' + parcelTxt(f) + '</span><span>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? '<br>' + chip(ORGANIC[f.organic], f.organic === 'bio' ? 'good' : 'warn') : '') + '</span></li>'; }).join('') + '</ul>' +
 			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichne unten in der Karte ein Polygon (Symbol links in der Karte) oder importiere deine Flächen.' : '') + '</p>') + '</div>' +
 			'</div>' +
 			'<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
 			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="bm">basemap.at</button><button type="button" data-b="grau">Grau</button><button type="button" data-b="ortho">Orthofoto AT</button><button type="button" id="fb-kat" title="Grundstücksgrenzen und Nutzungsflächen (Katastralmappe, BEV), ab Zoomstufe 13">Grundstücke</button>' + (w ? '<button type="button" id="fb-parcel" title="Schaltet den Wahlmodus ein: Tippe oder klicke auf ein Grundstück, dann „Übernehmen“. Rechtsklick übernimmt das Grundstück direkt.">Grundstück wählen</button>' : '') + '</div>' +
-			(w ? '<div id="fb-pick" class="fb-pick" style="display:none"><span id="fb-pick-info">Tippe auf ein Grundstück (nur Österreich).</span><button type="button" class="fb-btn" id="fb-pick-ok" disabled>Übernehmen</button><button type="button" class="fb-btn sec" id="fb-pick-no">Abbrechen</button></div>' : '') + '</div>' +
+			(w ? '<div id="fb-pick" class="fb-pick" style="display:none"><span id="fb-pick-info">Tippe auf ein Grundstück (nur Österreich).</span><span id="fb-pick-warn" class="fb-pick-warn" hidden></span><button type="button" class="fb-btn" id="fb-pick-ok" disabled>Übernehmen</button><button type="button" class="fb-btn" id="fb-pick-open" hidden>Fläche öffnen</button><button type="button" class="fb-btn" id="fb-pick-dup" hidden>Trotzdem als Teilfläche anlegen</button><button type="button" class="fb-btn sec" id="fb-pick-no">Abbrechen</button></div>' : '') + '</div>' +
 			'<div id="fb-map" class="fb-map"></div>' + (w ? '<div class="fb-row fb-below"><div class="fb-col">' +
 			'<div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen oder ein Grundstück mit „Grundstück wählen“ oder per Rechtsklick übernehmen (Österreich), dann Daten ergänzen.</small></p>' +
 				'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
 				'<label>Schlag-/Feldstücksnr. (optional)</label><input id="f-ref">' +
 				'<div class="fb-grid3"><div><label>Land</label><select id="f-country">' + countryOpts(true) + '</select></div><div><label>Bio-Status</label><select id="f-org">' + opt(ORGANIC) + '</select></div><div><label>Bio seit</label><input type="date" id="f-orgs"></div></div>' +
 				'<div id="f-identbox" style="display:none"><label>Kennung des Betriebs</label><select id="f-ident"></select></div>' +
+				'<div id="f-parcels" class="fb-parcels" style="display:none"></div>' +
 				'<button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn sec" id="f-del" style="display:none">Löschen</button></div>' +
 				'</div><div class="fb-col"><label>Import (GeoJSON oder Shapefile als .zip)</label><input type="file" id="f-imp" accept=".geojson,.json,.zip"></div></div>' : '');
 		initMap(w);
@@ -261,6 +268,7 @@
 		if (w) {
 			$('#f-save').onclick = saveField;
 			$('#f-country').onchange = function () { refreshIdent(); }; refreshIdent();
+			renderFieldParcels(state.sel ? state.fields.filter(function (x) { return x.id === state.sel; })[0] : null);
 			$('#f-imp').onchange = importFile;
 			$('#f-del').onclick = delField;
 		}
@@ -346,39 +354,74 @@
 	function initParcelPick() {
 		var btn = $('#fb-parcel'), bar = $('#fb-pick'); if (!btn || !bar) return;
 		var on = false, pick = null, layer = null, seq = 0, mapEl = map.getContainer();
-		function clearPick() { if (layer) { map.removeLayer(layer); layer = null; } pick = null; $('#fb-pick-ok').disabled = true; }
+		var info = $('#fb-pick-info'), warn = $('#fb-pick-warn'), ok = $('#fb-pick-ok'), openBtn = $('#fb-pick-open'), dupBtn = $('#fb-pick-dup');
+		function resetBar() {
+			warn.hidden = true; warn.textContent = '';
+			info.hidden = false; info.textContent = 'Tippe auf ein Grundstück (nur Österreich).';
+			ok.hidden = false; ok.disabled = true;
+			openBtn.hidden = true; dupBtn.hidden = true;
+		}
+		function clearPick() { if (layer) { map.removeLayer(layer); layer = null; } pick = null; ok.disabled = true; }
 		function setMode(v) {
 			on = v; btn.classList.toggle('on', v); bar.style.display = v ? '' : 'none'; mapEl.style.cursor = v ? 'crosshair' : '';
-			if (!v) clearPick(); else $('#fb-pick-info').textContent = 'Tippe auf ein Grundstück (nur Österreich).';
+			if (!v) { clearPick(); resetBar(); }
 		}
 		function lookup(ll) {
 			var n = ++seq;
 			return api('/farms/' + state.farm.id + '/parcel?lat=' + ll.lat + '&lng=' + ll.lng).then(function (r) { return n === seq ? r : null; });
 		}
-		function take(r) {
+		function showExisting(r) {
+			var ex = r.existing || [];
+			var txt = 'Dieses Grundstück ist schon als Fläche »' + ex[0].name + '« angelegt.';
+			if (ex.length > 1) txt += ' (und ' + (ex.length - 1) + ' weitere)';
+			warn.textContent = txt; warn.hidden = false;
+			info.hidden = true;
+			ok.hidden = true; ok.disabled = true;
+			openBtn.hidden = false; dupBtn.hidden = false;
+		}
+		function select(r) {
+			if (!r) return;
+			clearPick(); pick = r;
+			layer = L.geoJSON(r.geometry, { style: { color: '#e8710a', weight: 3, fillOpacity: 0.25 }, interactive: false }).addTo(map);
+			if (r.existing && r.existing.length) { showExisting(r); return; }
+			info.hidden = false;
+			info.textContent = 'Grundstück KG ' + r.kg + ' · GNr ' + r.gnr + ' ausgewählt.';
+			ok.hidden = false; ok.disabled = false;
+			openBtn.hidden = true; dupBtn.hidden = true; warn.hidden = true;
+		}
+		function take(r, allowDup) {
 			if (!r) return;
 			drawn.clearLayers();
 			var g = L.geoJSON(r.geometry, { style: { color: '#3388ff', weight: 3 } }); drawn.addLayer(g);
 			tmpGeo = r.geometry;
+			tmpParcels = (r.kg || r.gnr) ? [{ kg: r.kg, gnr: r.gnr }] : [];
+			tmpAllowDup = !!allowDup;
+			state.sel = null;
+			var sb = $('#f-save'); if (sb) sb.textContent = 'Fläche speichern';
+			var db = $('#f-del'); if (db) db.style.display = 'none';
+			renderFieldParcels(null);
 			var nm = $('#f-name'); if (nm && !nm.value && (r.kg || r.gnr)) nm.value = 'KG ' + r.kg + ' · GNr ' + r.gnr;
 			map.fitBounds(g.getBounds().pad(0.2));
-			msg('Grundstück übernommen. Daten ergänzen und speichern.');
+			msg(allowDup ? 'Als Teilfläche übernommen. Daten ergänzen und speichern.' : 'Grundstück übernommen. Daten ergänzen und speichern.');
 		}
 		btn.onclick = function () { setMode(!on); };
 		$('#fb-pick-no').onclick = function () { setMode(false); };
-		$('#fb-pick-ok').onclick = function () { if (pick) { var r = pick; setMode(false); take(r); } };
+		ok.onclick = function () { if (pick) { var r = pick; setMode(false); take(r); } };
+		openBtn.onclick = function () {
+			if (!pick || !pick.existing || !pick.existing.length) return;
+			var id = pick.existing[0].id; setMode(false); selectField(id);
+		};
+		dupBtn.onclick = function () { if (pick) { var r = pick; setMode(false); take(r, true); } };
 		map.on('click', function (e) {
 			if (!on) return; /* im normalen Modus übernimmt ein Linksklick nichts */
-			$('#fb-pick-info').textContent = 'Suche Grundstück …'; $('#fb-pick-ok').disabled = true;
-			lookup(e.latlng).then(function (r) {
-				if (!r) return;
-				clearPick(); pick = r;
-				layer = L.geoJSON(r.geometry, { style: { color: '#e8710a', weight: 3, fillOpacity: 0.25 }, interactive: false }).addTo(map);
-				$('#fb-pick-info').textContent = 'Grundstück KG ' + r.kg + ' · GNr ' + r.gnr + ' ausgewählt.'; $('#fb-pick-ok').disabled = false;
-			}).catch(function (er) { clearPick(); $('#fb-pick-info').textContent = er.message; });
+			info.hidden = false; info.textContent = 'Suche Grundstück …'; ok.disabled = true;
+			lookup(e.latlng).then(select).catch(function (er) { clearPick(); resetBar(); info.textContent = er.message; });
 		});
 		map.on('contextmenu', function (e) {
-			lookup(e.latlng).then(take).catch(function (er) { msg(er.message, true); });
+			lookup(e.latlng).then(function (r) {
+				if (!r) return;
+				if (r.existing && r.existing.length) { setMode(true); select(r); } else take(r);
+			}).catch(function (er) { msg(er.message, true); });
 		});
 	}
 
@@ -402,6 +445,28 @@
 		var i = state.idents.filter(function (x) { return x.id === f.ident_id; })[0];
 		return i ? ' · ' + esc(i.number) : '';
 	}
+	function parcelTxt(f) {
+		var p = f.parcels || [];
+		if (!p.length) return '';
+		var t = 'KG ' + esc(p[0].kg) + ' · Gst ' + esc(p[0].gnr);
+		if (p.length > 1) t += ' +' + (p.length - 1) + ' weitere';
+		return '<br><small class="fb-parcel-nr">' + t + '</small>';
+	}
+	function renderFieldParcels(f) {
+		var box = $('#f-parcels'); if (!box) return;
+		if (!f || !f.parcels || !f.parcels.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+		var own = state.farm.role === 'owner';
+		box.innerHTML = '<label>Grundstück(e)</label>' + f.parcels.map(function (p) {
+			return '<div class="fb-parcel-row"><span>KG ' + esc(p.kg) + ' · Gst ' + esc(p.gnr) + '</span>' + (own ? '<button type="button" class="fb-btn sec fb-parcel-del" data-id="' + p.id + '">Entfernen</button>' : '') + '</div>';
+		}).join('');
+		box.style.display = '';
+		box.querySelectorAll('.fb-parcel-del').forEach(function (b) {
+			b.onclick = function () {
+				if (!confirm('Zuordnung dieses Grundstücks beenden? Die Fläche bleibt bestehen.')) return;
+				api('/farms/' + state.farm.id + '/fields/' + f.id + '/parcels/' + b.dataset.id, { method: 'DELETE' }).then(load).catch(function (e) { msg(e.message, true); });
+			};
+		});
+	}
 	function selectField(id) {
 		state.sel = id;
 		var f = state.fields.filter(function (x) { return x.id === id; })[0]; if (!f) return;
@@ -410,6 +475,7 @@
 		if (!canWrite()) return;
 		$('#f-name').value = f.name; $('#f-kind').value = f.kind; $('#f-crop').value = f.crop || ''; $('#f-ref').value = f.ref_nr || ''; $('#f-country').value = f.country || ''; $('#f-org').value = f.organic || 'konv'; $('#f-orgs').value = f.organic_since || '';
 		refreshIdent(f.ident_id);
+		renderFieldParcels(f);
 		$('#f-save').textContent = 'Änderungen speichern'; $('#f-del').style.display = '';
 	}
 
@@ -417,9 +483,15 @@
 		var body = { name: $('#f-name').value, kind: $('#f-kind').value, crop: $('#f-crop').value, ref_nr: $('#f-ref').value, country: $('#f-country').value, organic: $('#f-org').value, organic_since: $('#f-orgs').value, ident_id: identValue() };
 		var f = state.fields.filter(function (x) { return x.id === state.sel; })[0];
 		var p;
-		if (f && !tmpGeo) p = api('/farms/' + state.farm.id + '/fields/' + f.id, { method: 'POST', body: body });
-		else { if (tmpGeo) body.geometry = tmpGeo; p = f && tmpGeo ? api('/farms/' + state.farm.id + '/fields/' + f.id, { method: 'POST', body: body }) : api('/farms/' + state.farm.id + '/fields', { method: 'POST', body: body }); }
-		p.then(function () { state.sel = null; tmpGeo = null; load(); }).catch(function (e) { msg(e.message, true); });
+		if (f) {
+			if (tmpGeo) body.geometry = tmpGeo;
+			p = api('/farms/' + state.farm.id + '/fields/' + f.id, { method: 'POST', body: body });
+		} else {
+			if (tmpGeo) body.geometry = tmpGeo;
+			if (tmpParcels.length) { body.parcels = tmpParcels; if (tmpAllowDup) body.allow_duplicate = 1; }
+			p = api('/farms/' + state.farm.id + '/fields', { method: 'POST', body: body });
+		}
+		p.then(function () { state.sel = null; tmpGeo = null; tmpParcels = []; tmpAllowDup = false; load(); }).catch(function (e) { msg(e.message, true); });
 	}
 
 	function delField() {

@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '12';
+	const DB_VERSION = '13';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -106,6 +106,19 @@ class Feldbuch_DB {
 			created_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
 			KEY farm_id (farm_id)
+		) $c;" );
+
+		dbDelta( 'CREATE TABLE ' . self::t( 'field_parcel' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			farm_id BIGINT UNSIGNED NOT NULL,
+			field_id BIGINT UNSIGNED NOT NULL,
+			kg VARCHAR(10) NOT NULL DEFAULT '',
+			gnr VARCHAR(30) NOT NULL DEFAULT '',
+			added_at DATETIME NOT NULL,
+			removed_at DATETIME NULL DEFAULT NULL,
+			PRIMARY KEY  (id),
+			KEY farm_kg_gnr (farm_id,kg,gnr),
+			KEY field_id (field_id)
 		) $c;" );
 
 		dbDelta( 'CREATE TABLE ' . self::t( 'entry' ) . " (
@@ -412,7 +425,7 @@ class Feldbuch_DB {
 	public static function delete_farm( $farm_id ) {
 		global $wpdb;
 		$farm_id = (int) $farm_id;
-		foreach ( array( 'maintenance', 'nneed', 'nbalance', 'plan', 'entry', 'device', 'field', 'farm_ident', 'farm_invite', 'farm_user' ) as $tbl ) {
+		foreach ( array( 'maintenance', 'nneed', 'nbalance', 'plan', 'entry', 'device', 'field_parcel', 'field', 'farm_ident', 'farm_invite', 'farm_user' ) as $tbl ) {
 			$wpdb->delete( self::t( $tbl ), array( 'farm_id' => $farm_id ) );
 		}
 		$wpdb->delete( self::t( 'farm' ), array( 'id' => $farm_id ) );
@@ -425,6 +438,30 @@ class Feldbuch_DB {
 			$c[ $tbl ] = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( $tbl ) . ' WHERE farm_id=%d', $farm_id ) );
 		}
 		return $c;
+	}
+
+	/** Aktive Grundstückszuordnungen einer Fläche: array( array( 'id' =>, 'kg' =>, 'gnr' => ) ). */
+	public static function parcels_of_field( $field_id ) {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,kg,gnr FROM ' . self::t( 'field_parcel' ) . ' WHERE field_id=%d AND removed_at IS NULL ORDER BY id', (int) $field_id ) );
+		$out  = array();
+		foreach ( $rows as $r ) {
+			$out[] = array( 'id' => (int) $r->id, 'kg' => (string) $r->kg, 'gnr' => (string) $r->gnr );
+		}
+		return $out;
+	}
+
+	/** Aktive, nicht archivierte Flächen eines Betriebs mit demselben Grundstück (kg, gnr). */
+	public static function fields_with_parcel( $farm_id, $kg, $gnr ) {
+		global $wpdb;
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT DISTINCT f.id, f.name FROM ' . self::t( 'field' ) . ' f JOIN ' . self::t( 'field_parcel' ) . ' fp ON fp.field_id=f.id WHERE fp.farm_id=%d AND fp.kg=%s AND fp.gnr=%s AND fp.removed_at IS NULL AND f.archived=0 ORDER BY f.name',
+				(int) $farm_id,
+				(string) $kg,
+				(string) $gnr
+			)
+		);
 	}
 
 	public static function get_farm( $farm_id ) {

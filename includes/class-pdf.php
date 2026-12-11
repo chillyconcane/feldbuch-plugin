@@ -84,11 +84,15 @@ class Feldbuch_PDF extends FPDF {
 				$extra[] = 'Berichtigung zu früherem Eintrag';
 			}
 			$why    = trim( ( $extra ? implode( ' | ', $extra ) . ' | ' : '' ) . $e->reason . ( $e->waiting_days ? ' | Wartefrist ' . $e->waiting_days . ' d' : '' ) . ( $e->weather ? ' | ' . $e->weather : '' ) . ( $e->notes ? ' | ' . $e->notes : '' ), ' |' );
+			$flabel = trim( $e->field_name . ( $e->field_ref ? ' [' . $e->field_ref . ']' : '' ) );
+			if ( ! empty( $e->field_parcels ) ) {
+				$flabel .= ' ' . implode( ', ', array_map( function ( $x ) { return 'KG ' . $x['kg'] . ' Gst ' . $x['gnr']; }, $e->field_parcels ) );
+			}
 			$pdf->SetTextColor( $e->voided_at ? 128 : 0 );
 			$pdf->Row(
 				array(
 					date_i18n( 'd.m.Y', strtotime( $e->entry_date ) ),
-					trim( $e->field_name . ( $e->field_ref ? ' [' . $e->field_ref . ']' : '' ) ),
+					$flabel,
 					$e->crop,
 					self::type_label( $e->type ),
 					$prod,
