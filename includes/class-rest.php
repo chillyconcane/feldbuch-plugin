@@ -42,7 +42,7 @@ class Feldbuch_REST {
 		$r( '/farms/(?P<id>\d+)/fields/(?P<fid>\d+)/parcels/(?P<pid>\d+)', 'DELETE', array( __CLASS__, 'field_parcel_remove' ), array( __CLASS__, 'perm_owner' ), $farm );
 
 		$r( '/farms/(?P<id>\d+)/entries', 'GET', array( __CLASS__, 'entries_list' ), array( __CLASS__, 'perm_read' ), $farm );
-		$r( '/farms/(?P<id>\d+)/entries', 'POST', array( __CLASS__, 'entries_create' ), array( __CLASS__, 'perm_write' ), $farm );
+		$r( '/farms/(?P<id>\d+)/entries', 'POST', array( __CLASS__, 'entries_create' ), array( __CLASS__, 'perm_entry_create' ), $farm );
 		$r( '/farms/(?P<id>\d+)/entries/(?P<eid>\d+)/void', 'POST', array( __CLASS__, 'entry_void' ), array( __CLASS__, 'perm_owner' ), $farm );
 		$r( '/farms/(?P<id>\d+)/entries/(?P<eid>\d+)/unvoid', 'POST', array( __CLASS__, 'entry_unvoid' ), array( __CLASS__, 'perm_owner' ), $farm );
 
@@ -91,6 +91,11 @@ class Feldbuch_REST {
 		return in_array( self::role_for( $req ), array( 'owner', 'worker' ), true );
 	}
 
+	/** Neue Einträge dürfen auch Erfasser anlegen; alles andere bleibt bei perm_write. */
+	public static function perm_entry_create( $req ) {
+		return in_array( self::role_for( $req ), array( 'owner', 'worker', 'recorder' ), true );
+	}
+
 	public static function perm_owner( $req ) {
 		return 'owner' === self::role_for( $req );
 	}
@@ -137,7 +142,7 @@ class Feldbuch_REST {
 		$email = sanitize_email( (string) $req->get_param( 'email' ) );
 		$user  = $email ? get_user_by( 'email', $email ) : false;
 		if ( $user ) {
-			$role = 'viewer' === $req->get_param( 'role' ) ? 'viewer' : 'worker';
+			$role = in_array( (string) $req->get_param( 'role' ), array( 'worker', 'viewer', 'recorder' ), true ) ? (string) $req->get_param( 'role' ) : 'worker';
 			Feldbuch_DB::add_member( (int) $req['id'], $user->ID, $role );
 		}
 		// Immer dieselbe Antwort: sie verrät nicht, ob die Adresse registriert ist.
@@ -481,6 +486,15 @@ class Feldbuch_REST {
 		global $wpdb;
 		$p    = $req->get_json_params() ?: array();
 		$farm = (int) $req['id'];
+		$role = Feldbuch_DB::role( $farm, get_current_user_id() );
+		if ( 'recorder' === $role ) {
+			if ( ! empty( $p['corrects_id'] ) ) {
+				return new WP_Error( 'feldbuch_entry', 'Erfasser dürfen keine Einträge berichtigen.', array( 'status' => 403 ) );
+			}
+			if ( '' !== trim( (string) ( $p['device_name'] ?? '' ) ) ) {
+				return new WP_Error( 'feldbuch_entry', 'Erfasser dürfen keine Geräte anlegen. Bitte ein vorhandenes Gerät wählen.', array( 'status' => 403 ) );
+			}
+		}
 		$type = in_array( $p['type'] ?? '', self::TYPES, true ) ? $p['type'] : '';
 		$date = Feldbuch_Entry_Time::normalize_date( $p['entry_date'] ?? '' );
 		$ids  = array_filter( array_map( 'intval', (array) ( $p['field_ids'] ?? array() ) ) );

@@ -15,9 +15,9 @@ class Feldbuch_Assistant {
 
 	public static function routes( $r, $farm ) {
 		$R = 'Feldbuch_REST';
-		$r( '/farms/(?P<id>\d+)/psm/suggest', 'GET', array( __CLASS__, 'suggest' ), array( $R, 'perm_write' ), $farm );
-		$r( '/farms/(?P<id>\d+)/psm/search', 'POST', array( __CLASS__, 'search' ), array( $R, 'perm_write' ), $farm );
-		$r( '/farms/(?P<id>\d+)/psm/detail', 'GET', array( __CLASS__, 'detail' ), array( $R, 'perm_write' ), $farm );
+		$r( '/farms/(?P<id>\d+)/psm/suggest', 'GET', array( __CLASS__, 'suggest' ), array( $R, 'perm_entry_create' ), $farm );
+		$r( '/farms/(?P<id>\d+)/psm/search', 'POST', array( __CLASS__, 'search' ), array( $R, 'perm_entry_create' ), $farm );
+		$r( '/farms/(?P<id>\d+)/psm/detail', 'GET', array( __CLASS__, 'detail' ), array( $R, 'perm_entry_create' ), $farm );
 	}
 
 	/** Anfrage an das Register. Gibt array( Daten, Abrufzeit ) oder WP_Error zurück. Nur Erfolge werden zwischengespeichert. */

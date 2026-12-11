@@ -27,7 +27,7 @@
                 return 'Gerät';
         }
         function supportText( opts, includeFarm ) {
-                var roles = { owner: 'Betriebsleitung', manager: 'Verwaltung', worker: 'Mitarbeit', viewer: 'Nur lesen' };
+                var roles = { owner: 'Betriebsleitung', manager: 'Verwaltung', worker: 'Mitarbeit', recorder: 'Erfasser', viewer: 'Nur lesen' };
                 var lines = [
                         'agridoc Support',
                         'Plugin: ' + ( opts.version || '–' ),

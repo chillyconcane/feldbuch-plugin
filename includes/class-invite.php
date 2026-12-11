@@ -47,12 +47,12 @@ class Feldbuch_Invite {
 		global $wpdb;
 		$farm_id = (int) $req['id'];
 		$role    = (string) $req->get_param( 'role' );
-		$allowed = array( 'worker', 'viewer' );
+		$allowed = array( 'worker', 'viewer', 'recorder' );
 		if ( apply_filters( 'feldbuch_allow_multiple_owners', false, $farm_id ) ) {
 			$allowed[] = 'owner';
 		}
 		if ( ! in_array( $role, $allowed, true ) ) {
-			return new WP_Error( 'feldbuch_invite_role', 'Einladen kannst du als Mitarbeiter oder „Nur lesen“.', array( 'status' => 400 ) );
+			return new WP_Error( 'feldbuch_invite_role', 'Einladen kannst du als Erfasser, Mitarbeiter oder „Nur lesen“.', array( 'status' => 400 ) );
 		}
 		$days = null === $req->get_param( 'days' ) ? self::MAX_DAYS : (int) $req->get_param( 'days' );
 		if ( $days < 1 || $days > self::MAX_DAYS ) {
@@ -203,8 +203,11 @@ class Feldbuch_Invite {
 		if ( 1 !== (int) $n ) {
 			return self::bad();
 		}
-		$role = in_array( $inv->role, array( 'worker', 'viewer', 'owner' ), true ) ? $inv->role : 'viewer';
+		$role = in_array( $inv->role, array( 'worker', 'viewer', 'owner', 'recorder' ), true ) ? $inv->role : 'viewer';
 		Feldbuch_DB::add_member( $farm, $uid, $role );
+		if ( 'recorder' === $role && '' === (string) get_user_meta( $uid, 'feldbuch_mode', true ) ) {
+			update_user_meta( $uid, 'feldbuch_mode', 'einfach' );
+		}
 		return array( 'ok' => true, 'already' => false, 'farm_id' => $farm );
 	}
 

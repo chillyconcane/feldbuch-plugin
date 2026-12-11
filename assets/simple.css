@@ -102,3 +102,7 @@
 @media(prefers-reduced-motion:reduce){
         .fb-tile,.fb-bottom button{transition:none}
 }
+
+/* Erfasser und Geräteblöcke: große Ziele */
+.fb-app[data-fb-mode="einfach"] .fb-devrow{min-height:72px}
+.fb-app[data-fb-mode="einfach"] .fb-devchildren .fb-devrow{min-height:72px}

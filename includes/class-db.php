@@ -420,7 +420,7 @@ class Feldbuch_DB {
 	public static function set_role( $farm_id, $user_id, $role ) {
 		global $wpdb;
 		$cur = self::role( $farm_id, $user_id );
-		if ( null === $cur || ! in_array( $role, array( 'owner', 'worker', 'viewer' ), true ) ) {
+		if ( null === $cur || ! in_array( $role, array( 'owner', 'worker', 'viewer', 'recorder' ), true ) ) {
 			return new WP_Error( 'feldbuch_member', 'Mitglied oder Rolle ungültig.', array( 'status' => 400 ) );
 		}
 		if ( 'owner' === $cur && 'owner' !== $role && self::owner_count( $farm_id ) < 2 ) {

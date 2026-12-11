@@ -17,7 +17,7 @@ Betriebsdokumentation für die Landwirtschaft (DACH): Flächen (Schläge, Rieden
 ## Betriebsarten (gleiches Modell)
 - **Eigene Installation:** Ein Betrieb, wenige Benutzer. Admin legt den Betrieb an.
 - **Community / zentral:** „Angemeldete Benutzer dürfen selbst einen Betrieb anlegen“ aktivieren. Daten sind strikt je Betrieb getrennt (Tabelle `farm_user`); jede REST-Abfrage prüft die Mitgliedschaft.
-- Rollen je Betrieb: `owner` (alles), `worker` (anlegen/erfassen), `viewer` (nur lesen).
+- Rollen je Betrieb: `owner` (alles), `worker` (anlegen/erfassen), `recorder` (nur neue Einträge), `viewer` (nur lesen).
 
 ## Struktur
 - `includes/class-db.php` Tabellen: farm, farm_user, field, entry
@@ -51,6 +51,15 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 ### Kennung je Fläche, Werkzeugleiste
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Auf der App-Seite ist die WordPress-Werkzeugleiste für alle ausgeblendet (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar_on_app', '__return_false' )`); auf anderen Seiten sehen Administratoren sie weiterhin. Administratoren finden den Weg ins Backend im Kontomenü der App unter „WordPress-Verwaltung“.
+
+## 0.16.7 – Rolle Erfasser und Geräteblöcke
+
+- **Rolle Erfasser:** Neue Einträge anlegen und eigene sowie fremde Einträge lesen. Keine Berichtigung, kein Ausgrauen, keine Flächen, Pläne, Geräte oder Einstellungen ändern. Der Pflanzenschutz-Assistent bleibt nutzbar. Inhaber und Mitarbeiter arbeiten unverändert.
+- **Eintrag machen:** Die Startseite zeigt für Erfasser nur „Eintrag machen“, „Einträge ansehen“ und „Hilfe“. Im Formular stehen Tätigkeit, Datum und Fläche zuerst; Gerät, Betriebsstunden, Kultur, Grund, Anwender, Witterung und Bemerkung liegen unter „Weitere Angaben“. Pflichtfelder bleiben sichtbar.
+- **Nach dem Speichern:** Eine große Bestätigung mit Tätigkeit, Fläche und Datum; „Nächster Eintrag“ öffnet das leere Formular. Es gibt keinen Weg zu Berichtigung oder Löschen.
+- **Einfach-Stil:** Wird beim Beitritt als Erfasser einmalig voreingestellt, wenn die Person noch keine Darstellung gewählt hat. „Meine Darstellung“ kann jederzeit umstellen; andere Rollen erhalten keine Vorgabe.
+- **Geräte:** Fest verbundene Geräte stehen in einem Block, das Zusatzgerät eingerückt darunter. Ein entferntes Ziel oder ein Verbindungskreis bleibt sichtbar und wird mit einem Hinweis zum Lösen der Verbindung gezeigt. Screenreader hören die Verbindung.
+- **Vor dem Update:** keine Datenbankänderung, keine Migration. Bestehende Rollen und Rechte bleiben gleich; „Erfasser“ ist neu.
 
 ## 0.16.6 – Flächen-Seite und mobiles Menü
 
