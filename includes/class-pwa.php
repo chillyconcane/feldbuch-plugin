@@ -5,7 +5,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * PWA-Hülle: Web-App-Manifest, Service Worker, Head-Tags, Registrierung.
- * Der Service Worker speichert nur statische Dateien unter assets/, nie Daten oder REST-Antworten.
+ * Der Service Worker speichert statische Dateien unter assets/ und die zuletzt geladene
+ * App-Seite als Offline-Hülle, nie Daten oder REST-Antworten.
  */
 class Feldbuch_PWA {
 	const THEME = '#2f5d3a';

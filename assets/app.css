@@ -263,3 +263,14 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-saved-actions .fb-btn{width:100%;min-height:52px}
 .fb-start.fb-start-recorder{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .fb-start.fb-start-recorder .fb-tile{min-height:150px}
+
+/* 0.17.0: Offline-Status, Warteschlange und „Hier bin ich“ */
+.fb-net{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.fb-net-status{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--g3);border:1px solid #cddfc2;color:var(--g1);font-size:.82rem;font-weight:600}
+.fb-net-status.off{background:#fdf3dc;border-color:#e8cf94;color:#6b4b00}
+.fb-net-send{font:inherit;font-size:.82rem;padding:7px 10px;border:1px solid var(--g1);border-radius:999px;background:var(--card);color:var(--g1);cursor:pointer}
+.fb-net-send:disabled{opacity:.6;cursor:default}
+.fb-pending td{background:#fdf9ef}
+.fb-loc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+.fb-loc .fb-btn{margin:0}
+@media(max-width:640px){.fb-net{margin-left:0;width:100%}.fb-net-status{font-size:.78rem}}

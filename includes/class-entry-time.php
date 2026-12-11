@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Feldbuch_Entry_Time {
 
 	const STATUS_SERVER    = 'server_utc';
+	const STATUS_CLIENT    = 'client_captured';
 	const STATUS_DERIVED   = 'historisch_abgeleitet';
 	const STATUS_UNCLEAR   = 'historisch_ungeklaert';
 	const MIGRATION_OPTION = 'feldbuch_entry_time_migration';
@@ -36,6 +37,18 @@ class Feldbuch_Entry_Time {
 			$v = substr( $v, 0, 5 );
 		}
 		return preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', $v ) ? $v : '';
+	}
+
+	/** Datum und Uhrzeit als Y-m-d H:i:s (Geräte-Ortszeit) oder leer. */
+	public static function normalize_datetime( $v ) {
+		$v = trim( (string) $v );
+		if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/', $v, $m ) ) {
+			return '';
+		}
+		if ( ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) || (int) $m[4] > 23 || (int) $m[5] > 59 || (int) $m[6] > 59 ) {
+			return '';
+		}
+		return $v;
 	}
 
 	public static function today() {
@@ -132,9 +145,29 @@ class Feldbuch_Entry_Time {
 		return '';
 	}
 
+	/** Erfassungszeit am Gerät (Ortszeit, ohne Zeitzonen-Umrechnung). */
+	public static function captured_local( $e ) {
+		$v = isset( $e->captured_at ) ? trim( (string) $e->captured_at ) : '';
+		if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/', $v, $m ) ) {
+			return '';
+		}
+		if ( ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) || (int) $m[4] > 23 || (int) $m[5] > 59 || (int) $m[6] > 59 ) {
+			return '';
+		}
+		return $v;
+	}
+
+	public static function captured_display( $e ) {
+		$v = self::captured_local( $e );
+		if ( '' === $v ) {
+			return '';
+		}
+		return substr( $v, 8, 2 ) . '.' . substr( $v, 5, 2 ) . '.' . substr( $v, 0, 4 ) . ' ' . substr( $v, 11, 5 );
+	}
+
 	public static function time_status( $e ) {
 		$s = isset( $e->time_status ) ? (string) $e->time_status : '';
-		if ( in_array( $s, array( self::STATUS_SERVER, self::STATUS_DERIVED, self::STATUS_UNCLEAR ), true ) ) {
+		if ( in_array( $s, array( self::STATUS_SERVER, self::STATUS_CLIENT, self::STATUS_DERIVED, self::STATUS_UNCLEAR ), true ) ) {
 			return $s;
 		}
 		return ( isset( $e->created_utc ) && '' !== trim( (string) $e->created_utc ) ) ? self::STATUS_DERIVED : self::STATUS_UNCLEAR;
@@ -184,7 +217,10 @@ class Feldbuch_Entry_Time {
 	public static function is_late( $e, $days = null ) {
 		$days = null === $days ? self::late_days() : max( 0, (int) $days );
 		$perf = self::normalize_date( $e->entry_date ?? '' );
-		$recv = self::received_local( $e );
+		$recv = self::captured_local( $e );
+		if ( '' === $recv ) {
+			$recv = self::received_local( $e );
+		}
 		if ( '' === $perf || '' === $recv ) {
 			return false;
 		}

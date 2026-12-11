@@ -160,7 +160,7 @@
                 box.appendChild( status );
                 wrap.appendChild( box );
 
-                wrap.appendChild( el( 'p', 'fb-help-offline', 'Hilfe ohne Netz: Diese Seite wird beim Installieren der App mitgespeichert. Externe Links brauchen Internet.' ) );
+                wrap.appendChild( el( 'p', 'fb-help-offline', 'Hilfe ohne Netz: Diese Seite wird beim Installieren der App mitgespeichert. Mit verbundenem Gerät lassen sich Einträge offline erfassen; sie werden automatisch gesendet, sobald wieder Verbindung besteht. Externe Links brauchen Internet.' ) );
                 container.appendChild( wrap );
                 setTimeout( function () { title.focus(); }, 0 );
                 return wrap;

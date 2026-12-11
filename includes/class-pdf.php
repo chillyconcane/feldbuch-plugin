@@ -87,7 +87,8 @@ class Feldbuch_PDF extends FPDF {
 			}
 			$recv_by = $e->creator_name ?: $e->user_name;
 			$late    = Feldbuch_Entry_Time::late_note( $e );
-			$recv    = trim( Feldbuch_Entry_Time::received_display( $e ) . ( $recv_by ? "\n" . $recv_by : '' ) . ( $late ? "\n" . $late : '' ) );
+			$capt    = Feldbuch_Entry_Time::captured_display( $e );
+			$recv    = trim( Feldbuch_Entry_Time::received_display( $e ) . ( $recv_by ? "\n" . $recv_by : '' ) . ( $capt ? "\nam Gerät erfasst: " . $capt : '' ) . ( $late ? "\n" . $late : '' ) );
 			$pdf->SetTextColor( $e->voided_at ? 128 : 0 );
 			$pdf->Row(
 				array(

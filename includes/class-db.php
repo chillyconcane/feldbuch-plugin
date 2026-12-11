@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '14';
+	const DB_VERSION = '15';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -40,12 +40,13 @@ class Feldbuch_DB {
 	/** Schema-Schritt prüfen, bevor die DB-Version gesetzt wird. */
 	private static function schema_ok() {
 		global $wpdb;
-		foreach ( array( 'created_utc', 'captured_at', 'time_status' ) as $col ) {
+		foreach ( array( 'created_utc', 'captured_at', 'time_status', 'client_uuid', 'capture_lat', 'capture_lng', 'capture_accuracy_m' ) as $col ) {
 			if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . self::t( 'entry' ) . ' LIKE %s', $col ) ) ) {
 				return false;
 			}
 		}
-		return true;
+		$idx = $wpdb->get_var( $wpdb->prepare( 'SHOW INDEX FROM ' . self::t( 'entry' ) . ' WHERE Key_name = %s', 'farm_client_uuid' ) );
+		return (bool) $idx;
 	}
 
 	private static function create_tables() {
@@ -180,9 +181,14 @@ class Feldbuch_DB {
 			created_utc DATETIME NULL DEFAULT NULL,
 			captured_at DATETIME NULL DEFAULT NULL,
 			time_status VARCHAR(20) NOT NULL DEFAULT '',
+			client_uuid CHAR(36) NULL DEFAULT NULL,
+			capture_lat DECIMAL(9,6) NULL DEFAULT NULL,
+			capture_lng DECIMAL(9,6) NULL DEFAULT NULL,
+			capture_accuracy_m SMALLINT UNSIGNED NULL DEFAULT NULL,
 			PRIMARY KEY  (id),
 			KEY farm_date (farm_id,entry_date),
-			KEY field_id (field_id)
+			KEY field_id (field_id),
+			UNIQUE KEY farm_client_uuid (farm_id,client_uuid)
 		) $c;" );
 
 		dbDelta( 'CREATE TABLE ' . self::t( 'plan' ) . " (
