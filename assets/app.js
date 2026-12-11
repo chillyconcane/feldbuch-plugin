@@ -4,7 +4,7 @@
 	if (!C || !root) return;
 	L.Icon.Default.imagePath = C.leafletImgs;
 
-	var state = { farms: [], farm: null, fields: [], entries: [], devices: [], plans: [], idents: [], yields: [], settings: { region: '', country: 'AT', regions: [] }, planFrom: new Date().getFullYear() - 1, ertFrom: new Date().getFullYear() - 2, selPlan: null, tab: 'eintraege', sel: null, selDev: null, nYear: new Date().getFullYear(), corr: null, openEntry: false };
+	var state = { farms: [], farm: null, fields: [], entries: [], devices: [], plans: [], idents: [], yields: [], settings: { region: '', country: 'AT', regions: [] }, planFrom: new Date().getFullYear() - 1, ertFrom: new Date().getFullYear() - 2, selPlan: null, tab: 'eintraege', sel: null, selDev: null, nYear: new Date().getFullYear(), corr: null, openEntry: false, offline: !navigator.onLine, pending: [], syncing: false, capture: null };
 	var map, drawn, fieldLayer, tmpGeo = null, tmpParcels = [], tmpAllowDup = false;
 
 	var TYPES = { pflanzenschutz: 'Pflanzenschutz', pflanzenstaerkung: 'Pflanzenstärkung/Biologika', duengung: 'Düngung', bewaesserung: 'Bewässerung', bodenbearbeitung: 'Bodenbearbeitung', beikraut: 'Beikrautregulierung', aussaat: 'Aussaat', pflanzung: 'Pflanzung', schnitt: 'Schnitt/Laubarbeit', mahd: 'Mahd/Mulchen', beweidung: 'Beweidung', rodung: 'Rodung/Entnahme', bodenprobe: 'Bodenprobe/Analyse', kontrolle: 'Kontrolle/Monitoring', ernte: 'Ernte', sonstiges: 'Sonstiges' };
@@ -129,6 +129,10 @@
                         return o;
                 } catch (e) { return null; }
         }
+        function captureHere(ok, fail) {
+                if (!navigator.geolocation) { fail(new Error('Standort ist auf diesem Gerät nicht verfügbar.')); return; }
+                navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+        }
         function today() {
                 var p = siteParts({ timeZone: C.timeZone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' });
                 if (p && p.year) return p.year + '-' + p.month + '-' + p.day;
@@ -154,6 +158,60 @@
 	/* Zugangs-Token dieses Geräts (installierte App, Handy/Tablet/PC verbinden). */
 	function getTok() { try { return localStorage.getItem('fb_token') || ''; } catch (e) { return ''; } }
 	function setTok(t) { try { if (t) localStorage.setItem('fb_token', t); else localStorage.removeItem('fb_token'); } catch (e) {} }
+
+	/* Lokaler Speicher: letzter Datenstand und Warteschlange in IndexedDB. */
+	var fbStore = (function () {
+		var dbp = null;
+		function open() {
+			if (dbp) return dbp;
+			dbp = new Promise(function (ok, fail) {
+				if (!window.indexedDB) { fail(new Error('Der lokale Speicher ist nicht verfügbar.')); return; }
+				var r = indexedDB.open('feldbuch', 1);
+				r.onupgradeneeded = function () {
+					var db = r.result;
+					if (!db.objectStoreNames.contains('cache')) db.createObjectStore('cache');
+					if (!db.objectStoreNames.contains('queue')) db.createObjectStore('queue', { keyPath: 'client_uuid' });
+				};
+				r.onsuccess = function () { ok(r.result); };
+				r.onerror = function () { fail(r.error || new Error('Der lokale Speicher ist nicht verfügbar.')); };
+			});
+			return dbp;
+		}
+		function run(store, mode, fn) {
+			return open().then(function (db) {
+				return new Promise(function (ok, fail) {
+					var t = db.transaction(store, mode), req = fn(t.objectStore(store)), out;
+					if (req) { req.onsuccess = function () { out = req.result; }; }
+					t.oncomplete = function () { ok(out); };
+					t.onerror = function () { fail(t.error); };
+					t.onabort = function () { fail(t.error); };
+				});
+			});
+		}
+		return {
+			get: function (k) { return run('cache', 'readonly', function (s) { return s.get(k); }); },
+			put: function (k, v) { return run('cache', 'readwrite', function (s) { return s.put(v, k); }); },
+			del: function (k) { return run('cache', 'readwrite', function (s) { return s.delete(k); }); },
+			queue: function () { return run('queue', 'readonly', function (s) { return s.getAll(); }); },
+			queuePut: function (v) { return run('queue', 'readwrite', function (s) { return s.put(v); }); },
+			queueDel: function (k) { return run('queue', 'readwrite', function (s) { return s.delete(k); }); },
+			cacheClear: function () { return run('cache', 'readwrite', function (s) { return s.clear(); }); },
+			clear: function () { return Promise.all([run('cache', 'readwrite', function (s) { return s.clear(); }), run('queue', 'readwrite', function (s) { return s.clear(); })]); }
+		};
+	})();
+	function uuid() {
+		if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+		var b = new Uint8Array(16); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(b) : b.forEach(function (_, i) { b[i] = Math.floor(Math.random() * 256); });
+		b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+		var h = Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+		return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+	}
+	function stamp() {
+		var d = new Date(), p = function (n) { return ('0' + n).slice(-2); };
+		return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+	}
+	function isNetErr(e) { return !navigator.onLine || (e && (e.name === 'TypeError' || /Failed to fetch|NetworkError|Load failed/i.test(e.message || ''))); }
+	function cachePut(k, v) { return fbStore.put(k, v).catch(function (e) { state.storeError = e.message || 'Lokaler Speicher nicht verfügbar.'; }); }
 	function api(path, opts) {
                 opts = opts || {};
                 var tok = getTok();
@@ -196,9 +254,11 @@
                                         setTok('');
                                         if (C.loggedIn) return api(path, opts);
                                         needSetup();
-                                        throw new Error('Dieses Gerät ist nicht mehr verbunden.');
+                                        var te = new Error('Dieses Gerät ist nicht mehr verbunden.');
+                                        te.status = 401;
+                                        throw te;
                                 }
-                                if (!r.ok) throw new Error(j && j.message ? j.message : 'Fehler ' + r.status);
+                                if (!r.ok) { var ae = new Error(j && j.message ? j.message : 'Fehler ' + r.status); ae.status = r.status; throw ae; }
                                 if (null === j) throw new Error('Unerwartete Antwort vom Server.');
                                 return j;
                         });
@@ -219,9 +279,20 @@
 	function start(prefId) {
 		api('/farms').then(function (f) {
 			state.farms = f;
+			state.offline = false;
+			cachePut('farms', f);
 			var pick = prefId && f.filter(function (x) { return x.id === prefId; })[0];
-			if (f.length) { state.farm = pick || f[0]; load(); } else renderNoFarm();
-		}).catch(function (e) { root.innerHTML = '<p>' + esc(e.message) + '</p>'; });
+			if (f.length) { state.farm = pick || f[0]; load().then(function () { if (navigator.onLine && state.pending.length) syncQueue(true); }); } else renderNoFarm();
+		}).catch(function (e) {
+			if (e.status === 401 || e.status === 403) { fbStore.cacheClear().catch(function () {}); root.innerHTML = '<p>' + esc(e.message) + '</p>'; return; }
+			fbStore.get('farms').then(function (f) {
+				if (!f || !f.length) throw e;
+				state.farms = f; state.offline = true;
+				var pick = prefId && f.filter(function (x) { return x.id === prefId; })[0];
+				state.farm = pick || f[0];
+				load();
+			}).catch(function () { root.innerHTML = '<p>' + esc(e.message) + '</p>'; });
+		});
 	}
 	if (window.FeldbuchPrefs) {
 		window.FeldbuchPrefs.init(C);
@@ -245,6 +316,10 @@
 		var v = document.getElementById('fb-help-view');
 		if (v) { var b = v.querySelector('.fb-help-back'); if (b) { b.click(); } }
 	});
+	window.addEventListener('online', function () {
+			if (state.farm) syncQueue(true); else start();
+	});
+	window.addEventListener('offline', function () { state.offline = true; updateNet(); if (state.farm) render(); });
 	if (C.join) renderJoin();
 	else if (C.pwa && !getTok()) needSetup();
 	else start();
@@ -293,15 +368,94 @@
 		};
 	}
 
+	function applyData(d) {
+		state.fields = d.fields || []; state.entries = d.entries || []; state.devices = d.devices || [];
+		state.settings = d.settings || { region: '', country: 'AT', regions: [] };
+		state.plans = d.plans || []; state.idents = d.idents || []; state.yields = d.yields || [];
+	}
+	function refreshPending() {
+		return fbStore.queue().then(function (a) {
+			state.pending = (a || []).sort(function (x, y) { return (x.created_at || 0) - (y.created_at || 0); });
+			updateNet();
+		}).catch(function (e) {
+			state.pending = [];
+			if (!state.storeError) { state.storeError = e.message; msg(e.message, true); }
+		});
+	}
+	function netHtml() {
+		if (!state.offline && !state.pending.length) return '';
+		var bits = [];
+		if (state.offline) bits.push('Offline');
+		if (state.pending.length) bits.push(state.pending.length + (state.pending.length === 1 ? ' Eintrag wartet' : ' Einträge warten'));
+		return '<span class="fb-net-status' + (state.offline ? ' off' : '') + '" role="status" aria-live="polite">' + esc(bits.join(' · ')) + '</span>' +
+			(state.pending.length ? '<button type="button" class="fb-net-send" id="fb-send"' + (state.syncing ? ' disabled' : '') + '>' + (state.syncing ? 'Sendet …' : 'Jetzt senden') + '</button>' : '');
+	}
+	function updateNet() {
+		var el = $('#fb-net'); if (!el) return;
+		el.innerHTML = netHtml();
+		var b = $('#fb-send'); if (b) b.onclick = function () { syncQueue(false); };
+	}
+	function queueMany(items) {
+		return items.reduce(function (p, it) { return p.then(function () { return fbStore.queuePut(it); }); }, Promise.resolve());
+	}
+	function syncQueue(silent) {
+		if (state.syncing || !navigator.onLine || !state.farm) return Promise.resolve();
+		return fbStore.queue().then(function (items) {
+			state.pending = (items || []).sort(function (x, y) { return (x.created_at || 0) - (y.created_at || 0); });
+			if (!state.pending.length) { updateNet(); return state.offline ? load() : Promise.resolve(); }
+			state.syncing = true; updateNet();
+			var i = 0;
+			function step() {
+				if (i >= state.pending.length) return Promise.resolve();
+				var it = state.pending[i];
+				return api('/farms/' + state.farm.id + '/entries', { method: 'POST', body: it.body, noBusy: true, noRetry: true }).then(function () {
+					return fbStore.queueDel(it.client_uuid).then(function () { i++; return step(); });
+				}).catch(function (e) {
+					if (e.status === 401 || e.status === 403) throw e;
+					if (e.status && e.status >= 400 && e.status < 500) {
+						it.error = e.message;
+						return fbStore.queuePut(it).then(function () { i++; return step(); });
+					}
+					throw e;
+				});
+			}
+			return step().then(function () { return fbStore.queue(); }).then(function (a) {
+				state.pending = a || []; state.syncing = false; updateNet();
+				return load();
+			}).catch(function (e) {
+				state.syncing = false;
+				if (e.status === 401 || e.status === 403) { fbStore.cacheClear().catch(function () {}); }
+				if (isNetErr(e)) { state.offline = true; }
+				refreshPending();
+				if (!silent) msg(e.status === 401 || e.status === 403 ? 'Das Gerät ist nicht mehr verbunden. Bitte neu einrichten.' : (e.message || 'Senden gerade nicht möglich.'), true);
+				throw e;
+			});
+		});
+	}
 	function load() {
-		var f = '/farms/' + state.farm.id;
+		var f = '/farms/' + state.farm.id, key = 'farm:' + state.farm.id;
 		return Promise.all([api(f + '/fields'), api(f + '/entries'), api(f + '/devices'), api(f + '/settings'), api(f + '/plans'), api(f + '/idents'), api(f + '/yields')]).then(function (r) {
-			state.fields = r[0]; state.entries = r[1]; state.devices = r[2]; state.settings = r[3]; state.plans = r[4]; state.idents = r[5]; state.yields = r[6]; render();
+			applyData({ fields: r[0], entries: r[1], devices: r[2], settings: r[3], plans: r[4], idents: r[5], yields: r[6] });
+			state.offline = false;
+			cachePut(key, { at: Date.now(), data: { fields: state.fields, entries: state.entries.slice(0, 500), devices: state.devices, settings: state.settings, plans: state.plans, idents: state.idents, yields: state.yields } });
+			cachePut('farms', state.farms);
+			return refreshPending().then(render);
+		}).catch(function (e) {
+			if (e.status === 401 || e.status === 403) { fbStore.cacheClear().catch(function () {}); root.innerHTML = '<p>' + esc(e.message) + '</p>'; return; }
+			if (!isNetErr(e) && !state.offline) { root.innerHTML = '<p>' + esc(e.message) + '</p>'; return; }
+			return fbStore.get(key).then(function (c) {
+				if (!c || !c.data) throw e;
+				applyData(c.data); state.offline = true;
+				return refreshPending().then(function () {
+					render();
+					msg('Offline: letzter gespeicherter Stand. Neue Einträge werden lokal vorgemerkt.');
+				});
+			});
 		}).catch(function (e) { root.innerHTML = '<p>' + esc(e.message) + '</p>'; });
 	}
 
 	function isRecorder() { return !!state.farm && state.farm.role === 'recorder'; }
-	function canWrite() { return !!state.farm && (state.farm.role === 'owner' || state.farm.role === 'worker'); }
+	function canWrite() { return !!state.farm && !state.offline && (state.farm.role === 'owner' || state.farm.role === 'worker'); }
 	function canEntry() { return !!state.farm && (state.farm.role === 'owner' || state.farm.role === 'worker' || state.farm.role === 'recorder'); }
 
 	function render() {
@@ -333,14 +487,20 @@
                         '</nav><div id="fb-more" class="fb-more" hidden>' +
                         moreTabs.map(function (m) { return '<button type="button" data-t="' + m[0] + '"' + (state.tab === m[0] ? ' aria-current="page"' : '') + '>' + svg(m[0]) + '<span>' + esc(m[1]) + '</span></button>'; }).join('') +
                         '<button type="button" data-help="1">' + svg('hilfe') + '<span>Hilfe</span></button></div>';
-                root.innerHTML = '<div class="fb-head"><div class="fb-logo"><img src="' + esc(FELDBUCH.icon || '') + '" alt="agridoc"></div><div><small>agridoc</small>' + farmSel + '</div>' + userMenu() + '</div><div class="fb-shell"><div class="fb-tabs">' +
+                root.innerHTML = '<div class="fb-head"><div class="fb-logo"><img src="' + esc(FELDBUCH.icon || '') + '" alt="agridoc"></div><div><small>agridoc</small>' + farmSel + '</div><div id="fb-net" class="fb-net">' + netHtml() + '</div>' + userMenu() + '</div><div class="fb-shell"><div class="fb-tabs">' +
                         tabs.map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
                         '</div><div class="fb-main"><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div></div></div>' + bottom + legalHtml();
                 root.querySelectorAll('.fb-tabs button').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
                 var fs = $('#fb-farm'); if (fs) fs.onchange = function () { state.farm = state.farms.filter(function (f) { return f.id == fs.value; })[0]; load(); };
                 var uh = $('#u-help'); if (uh) { uh.onclick = function (e) { e.preventDefault(); openHelp(); }; }
                 var um = $('#u-mode'); if (um) { um.onclick = function (e) { e.preventDefault(); openPrefs(); }; }
-                var ul = $('#u-logout'); if (ul) { ul.onclick = function () { if (window.FeldbuchPrefs && window.FeldbuchPrefs.clearLocal) { window.FeldbuchPrefs.clearLocal(); } }; }
+                var ul = $('#u-logout'); if (ul) { ul.onclick = function (e) {
+                        e.preventDefault();
+                        if (state.pending.length && !confirm(state.pending.length + ' Eintrag/Einträge warten noch. Beim Abmelden werden sie vom Gerät gelöscht. Trotzdem abmelden?')) return;
+                        if (window.FeldbuchPrefs && window.FeldbuchPrefs.clearLocal) { window.FeldbuchPrefs.clearLocal(); }
+                        setTok('');
+                        fbStore.clear().then(function () { location.href = C.logoutUrl; }, function () { location.href = C.logoutUrl; });
+                }; }
                 root.querySelectorAll('.fb-bottom [data-t]').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
                 var mb = $('#fb-more-btn'), more = $('#fb-more');
                 function closeMore() {
@@ -362,6 +522,8 @@
                 var views = { start: viewStart, flaechen: viewFields, eintraege: viewEntries, planung: viewPlan, ertraege: viewYields, stickstoff: viewNitrogen, geraete: viewDevices, export: viewExport, betrieb: viewFarm };
                 if (!views[state.tab]) { state.tab = 'eintraege'; }
                 views[state.tab]();
+                updateNet();
+                if (state.storeError) msg(state.storeError, true);
                 if (window.FeldbuchSimple) { window.FeldbuchSimple.enhance(root); }
                 if (window.FeldbuchBusy && window.FeldbuchBusy.attach) { window.FeldbuchBusy.attach(); }
                 if (state.wantHelp) { state.wantHelp = false; setTimeout(openHelp, 0); }
@@ -454,7 +616,7 @@
 		var list = '<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + (f.country ? ' · ' + esc(f.country) : '') + identTxt(f) + '</small>' + parcelTxt(f) + '</span><span>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? '<br>' + chip(ORGANIC[f.organic], f.organic === 'bio' ? 'good' : 'warn') : '') + '</span></li>'; }).join('') + '</ul>' +
 			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichne in der Karte ein Polygon (Symbol links in der Karte) oder importiere deine Flächen.' : '') + '</p>');
 		var mapbar = '<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
-			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="bm">basemap.at</button><button type="button" data-b="grau">Grau</button><button type="button" data-b="ortho">Orthofoto AT</button><button type="button" id="fb-kat" title="Grundstücksgrenzen und Nutzungsflächen (Katastralmappe, BEV), ab Zoomstufe 13">Grundstücke</button>' + (w ? '<button type="button" id="fb-parcel" title="Schaltet den Wahlmodus ein: Tippe oder klicke auf ein Grundstück, dann „Übernehmen“. Rechtsklick übernimmt das Grundstück direkt.">Grundstück wählen</button>' : '') + '</div>' +
+			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="bm">basemap.at</button><button type="button" data-b="grau">Grau</button><button type="button" data-b="ortho">Orthofoto AT</button><button type="button" id="fb-kat" title="Grundstücksgrenzen und Nutzungsflächen (Katastralmappe, BEV), ab Zoomstufe 13">Grundstücke</button><button type="button" id="fb-loc" title="Karte auf die aktuelle GPS-Position zentrieren">Hier bin ich</button>' + (w ? '<button type="button" id="fb-parcel" title="Schaltet den Wahlmodus ein: Tippe oder klicke auf ein Grundstück, dann „Übernehmen“. Rechtsklick übernimmt das Grundstück direkt.">Grundstück wählen</button>' : '') + '</div>' +
 			(w ? '<div id="fb-pick" class="fb-pick" style="display:none"><span id="fb-pick-info">Tippe auf ein Grundstück (nur Österreich).</span><span id="fb-pick-warn" class="fb-pick-warn" hidden></span><button type="button" class="fb-btn" id="fb-pick-ok" disabled>Übernehmen</button><button type="button" class="fb-btn" id="fb-pick-open" hidden>Fläche öffnen</button><button type="button" class="fb-btn" id="fb-pick-dup" hidden>Trotzdem als Teilfläche anlegen</button><button type="button" class="fb-btn sec" id="fb-pick-no">Abbrechen</button></div>' : '') + '</div>';
 		var form = w ? '<div class="fb-row fb-below"><div class="fb-col"><div id="fb-form">' +
 			'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
@@ -532,6 +694,21 @@
 			};
 		});
 		initSearch();
+		var locLayer = L.featureGroup().addTo(map);
+		var locBtn = $('#fb-loc');
+		if (locBtn) locBtn.onclick = function () {
+			locBtn.disabled = true;
+			captureHere(function (pos) {
+				locBtn.disabled = false;
+				locLayer.clearLayers();
+				var ll = [pos.coords.latitude, pos.coords.longitude], acc = pos.coords.accuracy || 0;
+				var t = new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+				L.circle(ll, { radius: acc, color: '#2f5d3a', weight: 1, fillOpacity: 0.08 }).addTo(locLayer);
+				L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#2f5d3a', fillOpacity: 1 }).addTo(locLayer)
+					.bindPopup('Hier bin ich<br>±' + Math.round(acc) + ' m · ' + t + ' Uhr').openPopup();
+				map.setView(ll, Math.max(map.getZoom(), 16));
+			}, function () { locBtn.disabled = false; msg('Standort nicht freigegeben oder Zeitüberschreitung.', true); });
+		};
 		fieldLayer = L.featureGroup().addTo(map);
 		state.fields.forEach(function (f) {
 			if (!f.geometry) return;
@@ -750,10 +927,13 @@
 
         /* ---------- Einträge ---------- */
 	function viewEntries() {
-		var w = canEntry();
+		var offlineNoToken = state.offline && !getTok();
+		var w = canEntry() && !offlineNoToken;
 		state.corr = null;
+		state.capture = null;
 		var form = w ? '<details class="fb-acc" id="e-new"' + ((!state.entries.length || state.openEntry) ? ' open' : '') + '><summary>+ Neuer Eintrag</summary><div id="e-corr" class="fb-msg" style="display:none;grid-column:1/-1;margin-top:14px"></div><div class="fb-accbody fb-eform">' +
 			'<div class="fb-ecol"><div class="fb-grid3"><div><label>Tätigkeit</label><select id="e-type">' + opt(TYPES) + '</select></div><div><label>Durchgeführt am</label><input type="date" id="e-date" value="' + today() + '"></div><div><label>Uhrzeit (optional)</label><input type="time" id="e-time"></div></div>' +
+			'<div class="fb-loc"><button type="button" class="fb-btn sec" id="e-loc">Hier bin ich</button> <span id="e-loc-state" class="fb-ahint" role="status"></span></div>' +
 			'<label>Flächen</label><div class="fb-checks">' + (state.fields.map(function (f) { return '<label><input type="checkbox" class="e-f" value="' + f.id + '"' + (state.fields.length === 1 ? ' checked' : '') + '> ' + esc(f.name) + ' (' + fmtNum(f.area_ha, 2) + ' ha)</label>'; }).join('') || '<small>Zuerst Flächen anlegen.</small>') + '</div>' +
 			'</div><div class="fb-ecol"><div id="e-ps"><div id="e-assist" class="fb-assist"></div><label id="e-prodlbl">Mittel / Produkt</label><input id="e-product" list="e-prodlist"><datalist id="e-prodlist">' + knownProducts() + '</datalist>' +
 			'<div id="e-pshint" class="fb-ahint"></div><div class="fb-grid2" id="e-psx"><div><label id="e-reglbl">Zulassungsnr. *</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div>' +
@@ -761,14 +941,15 @@
 			'<div class="fb-grid2"><div><label>BBCH-Stadium</label><input id="e-bbch" inputmode="numeric" maxlength="3"></div></div>' +
 			'<div class="fb-ahint">Pflicht seit 1.1.2026: Zulassungsnummer und EPPO-Code. BBCH-Stadium nur, wenn das Mittel dafür Einschränkungen hat (z. B. Bienenschutz). Die Uhrzeit der Maßnahme ist bei allen Tätigkeiten optional. Der EPPO-Code wird aus der Kultur vorgeschlagen, bitte prüfen (<a href="https://gd.eppo.int" target="_blank" rel="noopener">gd.eppo.int</a>). Die Lage der Fläche wird automatisch gespeichert.</div></div></div>' +
 			'<div class="fb-grid2 fb-mid"><div id="e-amtbox"><label>Menge</label><input id="e-amt" inputmode="decimal"><label>Einheit</label><select id="e-unit"></select></div>' +
-			'<div id="e-devbox"><label>Gerät (optional)</label><select id="e-dev"><option value="">kein Gerät</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + (isRecorder() ? '' : '<option value="__new">Neues Gerät anlegen …</option>') + '</select>' +
+			'<div id="e-devbox"><label>Gerät (optional)</label><select id="e-dev"><option value="">kein Gerät</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + (isRecorder() || state.offline ? '' : '<option value="__new">Neues Gerät anlegen …</option>') + '</select>' +
 			'<div id="e-dev2box" style="display:none"><label>Verbunden mit (z. B. Traktor)</label><select id="e-dev2"></select></div>' +
 			'<div id="e-newdev" style="display:none"><label>Name des neuen Geräts</label><input id="e-devname"><label>Art</label><select id="e-devkind">' + opt(DKINDS) + '</select></div>' +
 			'<label>Betriebsstunden</label><input id="e-hours" inputmode="decimal"></div></div>' +
 			'</div><div class="fb-ecol fb-efull"><div id="e-optional"><div class="fb-grid2"><div><label>Kultur (leer = von Fläche)</label><input id="e-crop"></div><div><label id="e-reasonlbl">Grund</label><input id="e-reason"></div></div>' +
 			'<div class="fb-grid2"><div><label>Anwender</label><input id="e-op"></div><div><label>Witterung</label><input id="e-wx"></div></div>' +
 			'<label>Bemerkung</label><textarea id="e-notes" rows="2"></textarea></div><button class="fb-btn" id="e-save">Eintrag speichern</button></div></div></details>' : '';
-		$('#fb-body').innerHTML = form + '<p><small id="ef-count"></small></p><div style="overflow:auto"><table class="fb-table"><thead class="fb-fhead">' + efHead() + '</thead><tbody id="e-rows"></tbody></table></div>';
+		if (offlineNoToken) form = '<div class="fb-msg">Offline kannst du lesen, aber nicht erfassen. Zum Erfassen die App einrichten (Gerät verbinden).</div>';
+		$('#fb-body').innerHTML = (state.offline ? '<div class="fb-msg">Offline: letzter Stand. Erfassen ist mit verbundenem Gerät möglich.</div>' : '') + form + '<p><small id="ef-count"></small></p><div style="overflow:auto"><table class="fb-table"><thead class="fb-fhead">' + efHead() + '</thead><tbody id="e-rows"></tbody></table></div>';
 		if (isRecorder() && $('#e-new')) {
 			var more = document.createElement('details');
 			more.className = 'fb-acc';
@@ -806,6 +987,15 @@
 			box.style.display = state.devices.length > 1 ? '' : 'none';
 		};
 		typ.onchange();
+		var locBtn = $('#e-loc');
+		if (locBtn) locBtn.onclick = function () {
+			var st = $('#e-loc-state');
+			if (st) st.textContent = 'Standort wird gesucht …';
+			captureHere(function (p) {
+				state.capture = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy };
+				if (st) st.textContent = 'Standort übernommen';
+			}, function () { if (st) st.textContent = 'Standort nicht freigegeben oder Zeitüberschreitung'; });
+		};
 		var tEl = $('#e-time');
 		if (tEl) {
 			tEl.oninput = function () { tEl.dataset.auto = ''; };
@@ -897,6 +1087,7 @@
 		$('#ef-pdf').onclick = function () { openPdf({ from: EF.from, to: EF.to, field_id: EF.field, type: EF.type, device_id: EF.dev, crop: EF.crop, q: EF.q }, null, this); };
 	}
 	function openPdf(p, sub, btn) {
+		if (state.offline || !navigator.onLine) { msg('PDF und CSV sind offline nicht verfügbar. Bitte später mit Verbindung erneut öffnen.', true); return; }
 		var q = Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k] || ''); });
 		q.push('_wpnonce=' + encodeURIComponent(C.nonce));
 		var h = window.FeldbuchBusy ? window.FeldbuchBusy.begin({ button: btn || null, long: true, text: 'Einen Moment …' }) : null;
@@ -908,9 +1099,24 @@
 		var list = efFiltered(), tb = $('#e-rows'); if (!tb) return;
 		var byId = {}, newer = {};
 		state.entries.forEach(function (x) { byId[x.id] = x; if (x.corrects_id) newer[x.corrects_id] = x; });
-		var w = canWrite(), own = state.farm.role === 'owner';
+		var w = canWrite() && !state.offline, own = state.farm.role === 'owner' && !state.offline;
 		var btn = 'style="margin:3px 4px 0 0;padding:5px 10px;font-size:.85rem"';
-		tb.innerHTML = list.map(function (e) {
+		var pend = state.pending.filter(function (it) {
+			var b = it.body || {}, fid = (b.field_ids || [])[0];
+			if (EF.from && it.entry_date < EF.from) return false;
+			if (EF.to && it.entry_date > EF.to) return false;
+			if (EF.field && String(fid) !== EF.field) return false;
+			if (EF.type && it.type !== EF.type) return false;
+			if (EF.dev && String(b.device_id) !== EF.dev && String(b.device2_id) !== EF.dev) return false;
+			if (EF.crop && b.crop !== EF.crop) return false;
+			if (EF.q && [b.product, b.reg_nr, b.notes, b.reason, b.crop].join(' ').toLowerCase().indexOf(EF.q.toLowerCase()) < 0) return false;
+			return true;
+		});
+		var pendHtml = pend.map(function (it) {
+			var b = it.body || {};
+			return '<tr class="fb-pending"><td>' + fmtDate(it.entry_date) + (b.entry_time ? '<br><small>' + esc(b.entry_time) + ' Uhr</small>' : '') + '<br><small>wartet auf Verbindung</small></td><td>' + esc(it.field_name) + '</td><td>' + esc(TYPES[it.type] || it.type) + '</td><td>' + esc(b.product || '') + (it.error ? '<br><small class="fb-aerr">' + esc(it.error) + '</small>' : '') + '</td><td>' + chip('offline erfasst', 'warn') + '</td></tr>';
+		}).join('');
+		tb.innerHTML = pendHtml + list.map(function (e) {
 			var voided = !!e.voided_at, meta = [];
 			if (e.eppo_code) meta.push('EPPO ' + e.eppo_code);
 			if (e.bbch) meta.push('BBCH ' + e.bbch);
@@ -929,9 +1135,9 @@
 			var recvBy = e.creator_name || e.user_name || '';
 			var recvTitle = 'Erfasst am/um (ISO): ' + (e.received_at || 'nicht eindeutig') + (C.timeZone ? ' · Zeitzone ' + C.timeZone : '');
 			var recvLine = /^nicht erfasst/.test(recv) ? recv : 'erfasst ' + recv;
-			return '<tr' + (voided ? ' class="fb-void"' : '') + '><td>' + fmtDate(e.entry_date) + (e.entry_time ? '<br><small>' + esc(e.entry_time) + ' Uhr</small>' : '') + '<br><small title="' + esc(recvTitle) + '">' + esc(recvLine) + (recvBy ? ' · ' + esc(recvBy) : '') + '</small>' + (e.nachtraeglich ? '<br><span title="' + esc(e.late_note || '') + '">' + chip('nachträglich erfasst', 'warn') + '</span>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + state_ + '</td><td>' + esc(e.product) + (e.reg_nr ? ' <small>(' + esc(e.reg_nr) + ')</small>' : '') + (meta.length ? '<br><small>' + esc(meta.join(' · ')) + '</small>' : '') + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.device2_name ? ' + ' + esc(e.device2_name) : '') + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + b + '</td></tr>';
+			return '<tr' + (voided ? ' class="fb-void"' : '') + '><td>' + fmtDate(e.entry_date) + (e.entry_time ? '<br><small>' + esc(e.entry_time) + ' Uhr</small>' : '') + '<br><small title="' + esc(recvTitle) + '">' + esc(recvLine) + (recvBy ? ' · ' + esc(recvBy) : '') + '</small>' + (e.captured_display ? '<br><small>am Gerät erfasst ' + esc(e.captured_display) + '</small>' : '') + (e.nachtraeglich ? '<br><span title="' + esc(e.late_note || '') + '">' + chip('nachträglich erfasst', 'warn') + '</span>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + state_ + '</td><td>' + esc(e.product) + (e.reg_nr ? ' <small>(' + esc(e.reg_nr) + ')</small>' : '') + (meta.length ? '<br><small>' + esc(meta.join(' · ')) + '</small>' : '') + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.device2_name ? ' + ' + esc(e.device2_name) : '') + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + b + '</td></tr>';
 		}).join('') || '<tr><td colspan="5">' + (state.entries.length ? 'Keine Einträge für diese Filter.' : 'Noch keine Einträge.') + '</td></tr>';
-		var c = $('#ef-count'); if (c) c.textContent = '· ' + list.length + (list.length === state.entries.length ? '' : ' von ' + state.entries.length) + ' Einträge';
+		var c = $('#ef-count'); if (c) c.textContent = '· ' + (list.length + pend.length) + (list.length === state.entries.length ? '' : ' von ' + state.entries.length) + ' Einträge' + (pend.length ? ' (' + pend.length + ' warten)' : '');
 		var find = function (b) { return state.entries.filter(function (x) { return String(x.id) === b.dataset.id; })[0]; };
 		tb.querySelectorAll('.e-void').forEach(function (b) { b.onclick = function () { if (confirm('Eintrag ausgrauen? Er wird nicht gelöscht, bleibt sichtbar und kann mit „Entlöschen“ wieder eingeblendet werden.')) api('/farms/' + state.farm.id + '/entries/' + b.dataset.id + '/void', { method: 'POST' }).then(load).catch(function (e) { msg(e.message, true); }); }; });
 		tb.querySelectorAll('.e-unvoid').forEach(function (b) { b.onclick = function () { api('/farms/' + state.farm.id + '/entries/' + b.dataset.id + '/unvoid', { method: 'POST' }).then(load).catch(function (e) { msg(e.message, true); }); }; });
@@ -965,6 +1171,10 @@
 	function assistLinks() {
 		var box = $('#e-assist'); if (!box) return;
 		var t = $('#e-type').value;
+		if (state.offline || !navigator.onLine) {
+			box.innerHTML = '<span class="fb-ahint">Register offline nicht verfügbar. Produkt und Zulassungsnummer von Hand eintragen.</span>';
+			return;
+		}
 		var list = ASSISTANTS.filter(function (a) { return a.types.indexOf(t) >= 0 && a.when(); });
 		box.innerHTML = list.map(function (a) { return '<a href="#" class="fb-alink" data-a="' + a.id + '">✦ ' + esc(a.label) + '</a>'; }).join(' ');
 		box.querySelectorAll('.fb-alink').forEach(function (l) {
@@ -1120,11 +1330,11 @@
 		var seen = {}; state.entries.forEach(function (e) { if (e.product) seen[e.product] = 1; });
 		return Object.keys(seen).map(function (p) { return '<option value="' + esc(p) + '">'; }).join('');
 	}
-	function entrySaved(body, r) {
+	function entrySaved(body, r, pending) {
 		var names = (body.field_ids || []).map(function (id) { var f = state.fields.filter(function (x) { return x.id === id; })[0]; return f ? f.name : ''; }).filter(Boolean).join(', ');
 		var m = document.createElement('div');
 		m.className = 'fb-modal fb-saved';
-		m.innerHTML = '<div class="fb-mbox" role="dialog" aria-modal="true" aria-labelledby="fb-saved-title"><h2 id="fb-saved-title" class="fb-saved-title">Gespeichert</h2><p class="fb-saved-sum">' + esc(TYPES[body.type] || body.type) + ' · ' + esc(names || 'Fläche') + ' · ' + esc(fmtDate(body.entry_date)) + '</p>' + (r && r.warnings && r.warnings.length ? '<p class="fb-aerr">' + esc(r.warnings.join(' ')) + '</p>' : '') + '<div class="fb-saved-actions"><button type="button" class="fb-btn" id="fb-saved-next">Nächster Eintrag</button><button type="button" class="fb-btn sec" id="fb-saved-close">Schließen</button></div></div>';
+		m.innerHTML = '<div class="fb-mbox" role="dialog" aria-modal="true" aria-labelledby="fb-saved-title"><h2 id="fb-saved-title" class="fb-saved-title">' + (pending ? 'Wartet auf Verbindung' : 'Gespeichert') + '</h2><p class="fb-saved-sum">' + esc(TYPES[body.type] || body.type) + ' · ' + esc(names || 'Fläche') + ' · ' + esc(fmtDate(body.entry_date)) + '</p>' + (pending ? '<p class="fb-ahint">Der Eintrag liegt auf diesem Gerät und wird automatisch gesendet, sobald wieder Verbindung besteht.</p>' : '') + (r && r.warnings && r.warnings.length ? '<p class="fb-aerr">' + esc(r.warnings.join(' ')) + '</p>' : '') + '<div class="fb-saved-actions"><button type="button" class="fb-btn" id="fb-saved-next">Nächster Eintrag</button><button type="button" class="fb-btn sec" id="fb-saved-close">Schließen</button></div></div>';
 		root.appendChild(m);
 		var close = function () { if (m.parentNode) { m.parentNode.removeChild(m); } document.removeEventListener('keydown', onkey); };
 		var onkey = function (e) { if (e.key === 'Escape') { close(); } };
@@ -1136,21 +1346,54 @@
 
 	function saveEntry() {
 		var ids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; });
-		var body = { type: $('#e-type').value, entry_date: $('#e-date').value, entry_time: $('#e-time') ? $('#e-time').value : '', field_ids: ids, product: $('#e-product').value, reg_nr: $('#e-reg').value, waiting_days: $('#e-wait').value, unit: $('#e-amtbox').style.display === 'none' ? '' : $('#e-unit').value, amount_per_ha: $('#e-amtbox').style.display === 'none' ? '' : $('#e-amt').value, crop: $('#e-crop').value, reason: $('#e-reason').value, operator: $('#e-op').value, weather: $('#e-wx').value, notes: $('#e-notes').value };
-		if (!body.crop) delete body.crop;
-		if ($('#e-psx2').style.display !== 'none') { body.eppo_code = $('#e-eppo').value; body.bbch = $('#e-bbch').value; body.app_type = $('#e-apptype').value; }
-		if (state.corr) body.corrects_id = state.corr.id;
+		if (!ids.length) { msg('Bitte mindestens eine Fläche wählen.', true); return; }
+		var common = { type: $('#e-type').value, entry_date: $('#e-date').value, entry_time: $('#e-time') ? $('#e-time').value : '', product: $('#e-product').value, reg_nr: $('#e-reg').value, waiting_days: $('#e-wait').value, unit: $('#e-amtbox').style.display === 'none' ? '' : $('#e-unit').value, amount_per_ha: $('#e-amtbox').style.display === 'none' ? '' : $('#e-amt').value, crop: $('#e-crop').value, reason: $('#e-reason').value, operator: $('#e-op').value, weather: $('#e-wx').value, notes: $('#e-notes').value };
+		if (!common.crop) delete common.crop;
+		if ($('#e-psx2').style.display !== 'none') { common.eppo_code = $('#e-eppo').value; common.bbch = $('#e-bbch').value; common.app_type = $('#e-apptype').value; }
 		var dv = $('#e-dev').value;
-		if (dv === '__new') { body.device_name = $('#e-devname').value; body.device_kind = $('#e-devkind').value; } else if (dv) { body.device_id = +dv; if ($('#e-dev2')) body.device2_id = +($('#e-dev2').value || 0); }
-		body.hours = $('#e-hours').value;
-		api('/farms/' + state.farm.id + '/entries', { method: 'POST', body: body, busy: { button: $('#e-save'), text: 'Speichern …' } }).then(function (r) {
-			state.corr = null;
-			var after = function () {
-				if (isRecorder()) { entrySaved(body, r); return; }
-				setTimeout(function () { msg(r.created + ' Eintrag/Einträge gespeichert.' + (r.warnings && r.warnings.length ? ' Hinweis: ' + r.warnings.join(' ') : ''), !!(r.warnings && r.warnings.length)); }, 400);
-			};
-			var p = load();
-			if (p && p.then) { p.then(after, after); } else { setTimeout(after, 400); }
+		if (dv === '__new') { common.device_name = $('#e-devname').value; common.device_kind = $('#e-devkind').value; } else if (dv) { common.device_id = +dv; if ($('#e-dev2')) common.device2_id = +($('#e-dev2').value || 0); }
+		common.hours = $('#e-hours').value;
+		if (state.corr) {
+			if (!navigator.onLine || state.offline) { msg('Berichtigungen sind offline nicht möglich.', true); return; }
+			var cb = {}; for (var k in common) cb[k] = common[k];
+			cb.field_ids = ids; cb.corrects_id = state.corr.id;
+			api('/farms/' + state.farm.id + '/entries', { method: 'POST', body: cb, busy: { button: $('#e-save'), text: 'Speichern …' } }).then(function (r) {
+				state.corr = null; state.capture = null;
+				load().then(function () { if (isRecorder()) entrySaved(cb, r); else msg(r.created + ' Eintrag gespeichert.', false); });
+			}).catch(function (e) { msg(e.message, true); });
+			return;
+		}
+		var addCapture = function (body) {
+			if (state.capture) { body.capture_lat = state.capture.lat; body.capture_lng = state.capture.lng; body.capture_accuracy_m = Math.round(state.capture.accuracy); }
+		};
+		if (navigator.onLine && !state.offline) {
+			var online = {}; for (var ok in common) online[ok] = common[ok];
+			online.field_ids = ids; addCapture(online);
+			api('/farms/' + state.farm.id + '/entries', { method: 'POST', body: online, busy: { button: $('#e-save'), text: 'Speichern …' } }).then(function (r) {
+				state.corr = null; state.capture = null;
+				load().then(function () {
+					if (isRecorder()) entrySaved(online, r);
+					else setTimeout(function () { msg(r.created + ' Eintrag/Einträge gespeichert.' + (r.warnings && r.warnings.length ? ' Hinweis: ' + r.warnings.join(' ') : ''), !!(r.warnings && r.warnings.length)); }, 400);
+				});
+			}).catch(function (e) { msg(e.message, true); });
+			return;
+		}
+		var items = ids.map(function (fid) {
+			var body = {}; for (var k in common) body[k] = common[k];
+			body.field_ids = [fid]; body.client_uuid = uuid(); body.captured_at = stamp(); addCapture(body);
+			var f = state.fields.filter(function (x) { return x.id === fid; })[0];
+			return { client_uuid: body.client_uuid, body: body, field_name: f ? f.name : '', type: body.type, entry_date: body.entry_date, created_at: Date.now(), error: '' };
+		});
+		var display = {}; for (var dk in common) display[dk] = common[dk]; display.field_ids = ids;
+		var done = function (pending) {
+			state.corr = null; state.capture = null;
+			render();
+			if (isRecorder()) { entrySaved(display, { warnings: [] }, pending); return; }
+			setTimeout(function () { msg(pending ? 'Eintrag wartet auf Verbindung. ' + state.pending.length + ' in der Warteschlange.' : 'Eintrag/Einträge gespeichert.', false); }, 300);
+		};
+		queueMany(items).then(refreshPending).then(function () {
+			if (!navigator.onLine) { state.offline = true; done(true); return; }
+			return syncQueue(true).then(function () { done(state.pending.length > 0); }).catch(function () { done(true); });
 		}).catch(function (e) { msg(e.message, true); });
 	}
 
@@ -1225,7 +1468,7 @@
 
 	/* ---------- Betrieb ---------- */
 	function viewFarm() {
-		var own = state.farm.role === 'owner';
+		var own = state.farm.role === 'owner' && !state.offline;
 		var list = state.idents.map(function (i) { return '<li style="cursor:default"><span>' + esc(COUNTRIES[i.country] || i.country) + ' · ' + esc(IDKINDS[i.kind] || i.kind) + '<br><strong style="font-weight:600">' + esc(i.number) + '</strong></span>' + (own ? '<button class="fb-btn del icon" data-id="' + i.id + '" aria-label="Kennung löschen" title="Kennung löschen">' + fbIcon('trash') + '</button>' : '') + '</li>'; }).join('');
 		$('#fb-body').innerHTML = '<div class="fb-betrieb"><section class="fb-sec"><strong>' + esc(state.farm.name) + '</strong>' +
 			'<p><small>Betriebsnummer laut Anlage: ' + esc(state.farm.betriebsnummer || '–') + '</small></p>' +
@@ -1239,8 +1482,8 @@
 				'<div class="fb-grid3"><div><label>Rolle</label><select id="v-role"><option value="recorder">Erfasser</option><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div><div><label>Gültig</label><select id="v-days"><option value="3">3 Tage</option><option value="1">1 Tag</option></select></div><div><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="v-once" style="width:auto"> nur einmal gültig</label></div></div>' +
 				'<button class="fb-btn" id="v-new">Einladung erstellen</button><div id="v-out"></div><div id="v-list"></div></section>' : '') +
 			'<section class="fb-sec fb-sec-wide fb-clients"><strong>Verbundene Handys, Tablets und PCs</strong><p><small>Ein verbundenes Gerät nutzt agridoc ohne Anmeldung und mit deinen Rechten. Jedes Gerät lässt sich jederzeit widerrufen.</small></p><div id="c-list">…</div>' +
-				'<div id="c-new-box"><label>Name des neuen Geräts</label><input id="c-name" value="' + esc(defaultClientName()) + '">' + (own ? '<div id="c-userbox"></div>' : '') +
-				'<div class="fb-join-btns"><button class="fb-btn" id="c-new" type="button">Neues Gerät einrichten</button><button class="fb-btn sec" id="c-self" type="button">Diese App auf diesem Gerät einrichten</button>' + (getTok() ? '<button class="fb-btn sec" id="c-disc" type="button">Dieses Gerät trennen</button>' : '') + '</div></div><div id="c-out"></div></section>' +
+				(state.offline ? '<p><small>Offline: Geräte lassen sich nur mit Verbindung ändern.</small></p>' : '<div id="c-new-box"><label>Name des neuen Geräts</label><input id="c-name" value="' + esc(defaultClientName()) + '">' + (own ? '<div id="c-userbox"></div>' : '') +
+				'<div class="fb-join-btns"><button class="fb-btn" id="c-new" type="button">Neues Gerät einrichten</button><button class="fb-btn sec" id="c-self" type="button">Diese App auf diesem Gerät einrichten</button>' + (getTok() ? '<button class="fb-btn sec" id="c-disc" type="button">Dieses Gerät trennen</button>' : '') + '</div></div>') + '<div id="c-out"></div></section>' +
 			'<section class="fb-sec fb-prefs-box"><p><small>Gilt nur in der App und für dich auf allen deinen Geräten.</small></p><div id="p-mode"></div><div id="p-box"></div></section></div>';
 		clientsInit(own);
 		if (window.FeldbuchPrefs) {
@@ -1278,7 +1521,7 @@
 					return '<li style="cursor:default"><span><strong>' + esc(c.name) + '</strong><br><small>' + esc(c.user_name || '') + (c.platform ? ' · ' + esc(c.platform) : '') + ' · zuletzt aktiv ' + esc(fmtDay(c.last_used || c.created_at)) + '</small></span><button class="fb-btn del c-del" data-id="' + c.id + '" type="button">' + fbIcon('undo') + '<span>Widerrufen</span></button></li>';
 				}).join('') + '</ul>' : '<p><small>Noch keine Geräte verbunden.</small></p>';
 				box.querySelectorAll('.c-del').forEach(function (b) { b.onclick = function () { if (confirm('Dieses Gerät widerrufen? Es muss danach neu eingerichtet werden.')) api('/clients/' + b.dataset.id, { method: 'DELETE' }).then(list).catch(function (e) { msg(e.message, true); }); }; });
-			}).catch(function (e) { box.textContent = e.message; });
+			}).catch(function (e) { box.textContent = state.offline ? 'Geräte sind offline nicht verfügbar.' : e.message; });
 		}
 		list();
 		if (own) api('/farms/' + state.farm.id + '/members').then(function (r) {
@@ -1286,7 +1529,8 @@
 			box.innerHTML = '<label>Für wen?</label><select id="c-user">' + r.members.map(function (m) { return '<option value="' + m.user_id + '"' + (m.user_id === r.me ? ' selected' : '') + '>' + esc(m.name) + (m.user_id === r.me ? ' (ich)' : '') + '</option>'; }).join('') + '</select>';
 			box.dataset.me = r.me;
 		}).catch(function () {});
-		$('#c-new').onclick = function () {
+		var cnew = $('#c-new');
+		if (cnew) cnew.onclick = function () {
 			var b = this, body = {}, u = $('#c-user'), ub = $('#c-userbox');
 			if (u && ub && +u.value !== +ub.dataset.me) body.target_user_id = +u.value;
 			b.disabled = true;
@@ -1297,7 +1541,8 @@
 					'<label>Adresse</label><input readonly value="' + esc(r.url) + '"><label>Schlüssel</label><div class="fb-key">' + esc(r.key) + '</div></div>';
 			}).catch(function (e) { b.disabled = false; msg(e.message, true); });
 		};
-		$('#c-self').onclick = function () {
+		var cself = $('#c-self');
+		if (cself) cself.onclick = function () {
 			var b = this; b.disabled = true;
 			api('/clients/self', { method: 'POST', body: { name: $('#c-name').value } }).then(function (r) {
 				b.disabled = false; setTok(r.token); list();
@@ -1309,7 +1554,7 @@
 		var d = $('#c-disc');
 		if (d) d.onclick = function () {
 			if (!confirm('Dieses Gerät trennen? Danach musst du es neu einrichten.')) return;
-			api('/clients/me').then(function (m) { return api('/clients/' + m.client.id, { method: 'DELETE' }); }).catch(function () {}).then(function () { setTok(''); location.reload(); });
+			api('/clients/me').then(function (m) { return api('/clients/' + m.client.id, { method: 'DELETE' }); }).catch(function () {}).then(function () { setTok(''); return fbStore.clear(); }).then(function () { location.reload(); }, function () { location.reload(); });
 		};
 	}
 
@@ -1439,7 +1684,7 @@
 	function fmtD(s) { return s ? fmtDate(s) : ''; }
 	function deviceForm(id) {
 		var w = canWrite(), d = state.devices.filter(function (x) { return x.id === id; })[0] || { name: '', kind: 'sonstiges', history: [], insp: { status: 'aus' } };
-		var isOwner = state.farm.role === 'owner';
+		var isOwner = state.farm.role === 'owner' && !state.offline;
 		var regOpts = '<option value="">Bundesland / Land wählen</option>' + state.settings.regions.map(function (r) { return '<option value="' + r.code + '"' + (r.code === state.settings.region ? ' selected' : '') + '>' + esc(r.label) + '</option>'; }).join('');
 		var reg = state.settings.regions.filter(function (r) { return r.code === state.settings.region; })[0];
 		var h = '<strong>' + (d.id ? esc(d.name) : 'Neues Gerät') + '</strong>' +

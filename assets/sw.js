@@ -1,6 +1,7 @@
 /* agridoc Service Worker. Platzhalter werden von class-pwa.php ersetzt.
- * Speichert NUR statische Dateien unter assets/ (veraltet-neu-laden).
- * REST-Antworten und alle Daten werden nie zwischengespeichert. */
+ * Speichert statische Dateien unter assets/ (veraltet-neu-laden) und die zuletzt
+ * geladene App-Seite als Offline-Hülle. REST-Antworten und Daten werden nie
+ * zwischengespeichert; die Daten liegen in IndexedDB. */
 'use strict';
 
 var VERSION = '__FELDBUCH_VERSION__';
@@ -47,12 +48,21 @@ self.addEventListener('fetch', function (e) {
 	var url = new URL(req.url);
 	if (url.origin !== self.location.origin) { return; }
 
-	// Navigation zur App-Seite: Netz zuerst, ohne Netz Hinweisseite
+	// Navigation zur App-Seite: Netz zuerst, die zuletzt geladene Hülle offline ausliefern
 	if (req.mode === 'navigate') {
 		if (url.pathname.indexOf(SCOPE_PATH) === 0) {
-			e.respondWith(fetch(req).catch(function () {
-				return caches.match(OFFLINE).then(function (r) {
-					return r || new Response('Keine Verbindung', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+			e.respondWith(fetch(req).then(function (res) {
+				if (res && res.ok) {
+					caches.open(CACHE).then(function (c) { return c.put(req, res.clone()); }).catch(function () {});
+				}
+				return res;
+			}).catch(function () {
+				return caches.open(CACHE).then(function (c) {
+					return c.match(req, { ignoreSearch: true });
+				}).then(function (hit) {
+					return hit || caches.match(OFFLINE).then(function (r) {
+						return r || new Response('Keine Verbindung', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+					});
 				});
 			}));
 		}

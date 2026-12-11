@@ -52,6 +52,17 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Auf der App-Seite ist die WordPress-Werkzeugleiste für alle ausgeblendet (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar_on_app', '__return_false' )`); auf anderen Seiten sehen Administratoren sie weiterhin. Administratoren finden den Weg ins Backend im Kontomenü der App unter „WordPress-Verwaltung“.
 
+## 0.17.0 – Offline-Einträge, Synchronisation und „Hier bin ich“
+
+- **Offline starten:** Die installierte App (verbundenes Gerät) öffnet nach dem ersten Online-Laden auch ohne Netz. Sie zeigt den letzten gespeicherten Stand aus IndexedDB: Flächen mit Geometrie, Geräte, Einstellungen, Planung, Kennungen, Erträge und die letzten 500 Einträge. Die Kopfzeile zeigt „Offline“ und „N Einträge warten“.
+- **Offline erfassen:** Nur Geräte-Token dürfen offline Einträge anlegen. Cookie-Nutzer lesen offline, sehen aber den Hinweis „Zum Erfassen App einrichten“. Offline sind keine Flächen-, Geräte- oder Planungsänderungen, keine Berichtigung und kein Ausgrauen möglich. Mehrere Flächen werden in je einen Warteschlangen-Eintrag zerlegt.
+- **Warteschlange:** Jeder Eintrag liegt in IndexedDB mit einer `client_uuid`; der Server speichert sie und lehnt Duplikate ab. Automatischer Versand bei App-Start, beim Ereignis `online` und über „Jetzt senden“. Netzfehler bleiben in der Warteschlange; HTTP 400 bleibt mit Fehlermeldung stehen; HTTP 401 stoppt den Versand und verlangt eine Neueinrichtung.
+- **Zeiten:** `captured_at` ist die Erfassungszeit am Gerät (Ortszeit), `created_utc` bleibt die Ankunft am Server, `time_status=client_captured`. `is_late()` und „nachträglich erfasst“ rechnen mit `captured_at`, wenn vorhanden. Liste, PDF und CSV zeigen „am Gerät erfasst“; `am_geraet_erfasst` ist in CSV/JSON gefüllt.
+- **„Hier bin ich“:** In der Kartenleiste zentriert der Knopf die Karte auf die GPS-Position und zeigt Marker, Genauigkeitskreis, „±X m“ und Uhrzeit. Im Eintragsformular übernimmt „Hier bin ich“ die Position in `capture_lat`, `capture_lng` und `capture_accuracy_m`; sichtbar ist nur „Standort übernommen“. Ohne Freigabe wird der Eintrag ohne Position gespeichert. Koordinaten erscheinen nicht in Liste, PDF oder CSV, nur im JSON-Export.
+- **PSM/Export offline:** Der PSM-Assistent zeigt „Register offline nicht verfügbar“; Produkt und Zulassungsnummer können von Hand eingegeben werden, zuletzt verwendete Produkte bleiben als Vorschlag. PDF/CSV zeigen offline einen klaren Hinweis.
+- **Datenbank:** DB-Version 15 ergänzt `client_uuid`, `capture_lat`, `capture_lng`, `capture_accuracy_m` und den eindeutigen Schlüssel `(farm_id, client_uuid)`. Keine neuen Pflichtfelder; Online-Einträge bleiben unverändert (`captured_at=NULL`, `server_utc`).
+- **Vor dem Update:** Datenbank sichern. Bestehende Einträge, Rollen und Online-Funktionen bleiben unverändert.
+
 ## 0.16.7 – Rolle Erfasser und Geräteblöcke
 
 - **Rolle Erfasser:** Neue Einträge anlegen und eigene sowie fremde Einträge lesen. Keine Berichtigung, kein Ausgrauen, keine Flächen, Pläne, Geräte oder Einstellungen ändern. Der Pflanzenschutz-Assistent bleibt nutzbar. Inhaber und Mitarbeiter arbeiten unverändert.
@@ -103,13 +114,13 @@ Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-
 
 ## 0.15.0 – App installieren, Geräte verbinden, Farbschema
 
-- **PWA:** agridoc lässt sich als App installieren (Chrome/Edge, Android, iPhone: Teilen → Zum Home-Bildschirm). Manifest `?feldbuch_manifest=1`, Service Worker `?feldbuch_sw=1`. Es werden nur statische Dateien zwischengespeichert, nie Daten oder REST-Antworten. Ohne Netz erscheint eine Hinweisseite.
+- **PWA:** agridoc lässt sich als App installieren (Chrome/Edge, Android, iPhone: Teilen → Zum Home-Bildschirm). Manifest `?feldbuch_manifest=1`, Service Worker `?feldbuch_sw=1`. Es werden statische Dateien und die zuletzt geladene App-Seite zwischengespeichert, nie Daten oder REST-Antworten. Ohne Netz erscheint nach dem ersten Laden der letzte Stand; vorher eine Hinweisseite.
 - **Verbundene Handys, Tablets und PCs** (Tab Betrieb, Tabelle `client`, nicht zu verwechseln mit den Maschinen im Tab Geräte): Ein Gerät bekommt ein widerrufbares Zugangs-Token (nur Hash gespeichert, wirkt nur auf `feldbuch/v1`, 1 Jahr, verlängert sich bei Nutzung, keine IP-Adressen). Einrichtung per QR-Code oder Adresse + 12-stelligem Schlüssel (10 Minuten, einmalig), am PC auch direkt mit „Diese App auf diesem Gerät einrichten“. Inhaber richten Geräte für Mitglieder ein und sehen deren Zugänge. Widerruf wirkt sofort. Registrierung ist auf 10 Versuche pro Stunde je IP begrenzt.
 - **Einrichtungsdialog** mit Kamera-Scan (BarcodeDetector, sonst jsQR, Apache-2.0, nur im Gerät) und Post-it „Du bist jetzt bereit!“ mit Installieren-Knopf.
 - **Farbschema pro Benutzer:** Standard, Kornfeld, Nacht, Wald & Rot, Weinrot. Gespeichert am Benutzer und im Gerät, wirkt sofort, nur in der App.
 - **Layouts:** Handy, Tablet quer und PC ohne seitliches Scrollen, Touch-Ziele ab 44 px.
 - **Erweiterungspunkte (Filter):** `feldbuch_device_setup_allowed` (Standard: Inhaber eines Betriebs oder WP-Administrator; Argumente: erlaubt, Benutzer-ID, Ziel-Benutzer-ID, Betriebs-ID) und `feldbuch_max_clients_per_user` (Standard 20).
-- Noch nicht enthalten: Offline-Einträge und „Hier bin ich“ (weiterhin offen).
+- Offline-Einträge und „Hier bin ich“ sind mit 0.17.0 verfügbar.
 
 ## 0.14.0 – Einladung per QR-Code, Grundstück wählen
 

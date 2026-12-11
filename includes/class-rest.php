@@ -433,6 +433,10 @@ class Feldbuch_REST {
 					'created_at'    => $e->created_at,
 					'created_utc'   => $e->created_utc,
 					'captured_at'   => $e->captured_at,
+					'captured_display' => Feldbuch_Entry_Time::captured_display( $e ),
+					'capture_lat'   => null !== $e->capture_lat ? (float) $e->capture_lat : null,
+					'capture_lng'   => null !== $e->capture_lng ? (float) $e->capture_lng : null,
+					'capture_accuracy_m' => null !== $e->capture_accuracy_m ? (int) $e->capture_accuracy_m : null,
 					'creator_name'  => $e->creator_name,
 					'received_at'   => Feldbuch_Entry_Time::received_iso( $e ),
 					'received_local' => Feldbuch_Entry_Time::received_local( $e ),
@@ -500,6 +504,42 @@ class Feldbuch_REST {
 		$ids  = array_filter( array_map( 'intval', (array) ( $p['field_ids'] ?? array() ) ) );
 		if ( ! $type || ! $date || ! $ids ) {
 			return new WP_Error( 'feldbuch_entry', 'Typ, Datum und mindestens eine Fläche sind erforderlich.', array( 'status' => 400 ) );
+		}
+		$client_uuid = strtolower( sanitize_text_field( (string) ( $p['client_uuid'] ?? '' ) ) );
+		if ( '' !== $client_uuid ) {
+			if ( ! preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $client_uuid ) ) {
+				return new WP_Error( 'feldbuch_entry', 'Die Geräte-Kennung ist ungültig.', array( 'status' => 400 ) );
+			}
+			if ( count( $ids ) > 1 ) {
+				return new WP_Error( 'feldbuch_entry', 'Ein Warteschlangen-Eintrag gilt für genau eine Fläche.', array( 'status' => 400 ) );
+			}
+			if ( $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . Feldbuch_DB::t( 'entry' ) . ' WHERE farm_id=%d AND client_uuid=%s', $farm, $client_uuid ) ) ) {
+				return array( 'created' => 0, 'duplicate' => true, 'warnings' => array() );
+			}
+		}
+		$captured_raw = trim( (string) ( $p['captured_at'] ?? '' ) );
+		$captured_at  = '' === $captured_raw ? null : Feldbuch_Entry_Time::normalize_datetime( $captured_raw );
+		if ( '' !== $captured_raw && ( null === $captured_at || '' === $client_uuid ) ) {
+			return new WP_Error( 'feldbuch_entry', 'Die Erfassungszeit am Gerät ist ungültig.', array( 'status' => 400 ) );
+		}
+		$capture_lat = null;
+		$capture_lng = null;
+		$capture_acc = null;
+		if ( isset( $p['capture_lat'] ) && '' !== $p['capture_lat'] ) {
+			if ( ! isset( $p['capture_lng'] ) || '' === $p['capture_lng'] ) {
+				return new WP_Error( 'feldbuch_entry', 'Die Standortkoordinaten sind unvollständig.', array( 'status' => 400 ) );
+			}
+			$capture_lat = (float) $p['capture_lat'];
+			$capture_lng = (float) $p['capture_lng'];
+			if ( $capture_lat < -90 || $capture_lat > 90 || $capture_lng < -180 || $capture_lng > 180 ) {
+				return new WP_Error( 'feldbuch_entry', 'Die Standortkoordinaten sind ungültig.', array( 'status' => 400 ) );
+			}
+			if ( isset( $p['capture_accuracy_m'] ) && '' !== $p['capture_accuracy_m'] ) {
+				$capture_acc = (int) $p['capture_accuracy_m'];
+				if ( $capture_acc < 0 || $capture_acc > 65535 ) {
+					return new WP_Error( 'feldbuch_entry', 'Die Standortgenauigkeit ist ungültig.', array( 'status' => 400 ) );
+				}
+			}
 		}
 		if ( 'pflanzenschutz' === $type ) {
 			if ( '' === trim( (string) ( $p['product'] ?? '' ) ) ) {
@@ -586,7 +626,7 @@ class Feldbuch_REST {
 			}
 			// behandelte Fläche: bei genau einer Fläche überschreibbar, sonst die ganze Fläche
 			$area = ( 1 === count( $ids ) && null !== self::dec( $p['treated_area_ha'] ?? null ) ) ? self::dec( $p['treated_area_ha'] ) : (float) $field->area_ha;
-			$wpdb->insert(
+			$ok = $wpdb->insert(
 				Feldbuch_DB::t( 'entry' ),
 				Feldbuch_Identity::stamp( array(
 					'farm_id'         => $farm,
@@ -617,10 +657,20 @@ class Feldbuch_REST {
 					'notes'           => sanitize_textarea_field( (string) ( $p['notes'] ?? '' ) ),
 					'created_at'      => $now_local,
 					'created_utc'     => $now_utc,
-					'captured_at'     => null,
-					'time_status'     => Feldbuch_Entry_Time::STATUS_SERVER,
+					'captured_at'     => $captured_at,
+					'time_status'     => null === $captured_at ? Feldbuch_Entry_Time::STATUS_SERVER : Feldbuch_Entry_Time::STATUS_CLIENT,
+					'client_uuid'     => '' !== $client_uuid ? $client_uuid : null,
+					'capture_lat'     => $capture_lat,
+					'capture_lng'     => $capture_lng,
+					'capture_accuracy_m' => $capture_acc,
 				) )
 			);
+			if ( false === $ok ) {
+				if ( '' !== $client_uuid && $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . Feldbuch_DB::t( 'entry' ) . ' WHERE farm_id=%d AND client_uuid=%s', $farm, $client_uuid ) ) ) {
+					return array( 'created' => 0, 'duplicate' => true, 'warnings' => array() );
+				}
+				return new WP_Error( 'feldbuch_entry', 'Der Eintrag konnte nicht gespeichert werden.', array( 'status' => 500 ) );
+			}
 			++$created;
 			if ( $old && $wpdb->insert_id ) {
 				// Berichtigung: der alte Eintrag bleibt erhalten, wird ausgegraut und verweist auf den neuen
@@ -975,7 +1025,7 @@ class Feldbuch_REST {
 			'nachtraeglich'         => Feldbuch_Entry_Time::is_late( $e ) ? 1 : 0,
 			'zeitstatus'            => Feldbuch_Entry_Time::time_status( $e ),
 			'received_at'           => Feldbuch_Entry_Time::received_iso( $e ),
-			'am_geraet_erfasst'     => '',
+			'am_geraet_erfasst'     => (string) $e->captured_at,
 		);
 	}
 
@@ -997,6 +1047,12 @@ class Feldbuch_REST {
 				$o['geometrie'] = $rows[ $i ]->geojson ? json_decode( $rows[ $i ]->geojson, true ) : null;
 				$o['kg']        = array_column( $rows[ $i ]->field_parcels, 'kg' );
 				$o['gnr']       = array_column( $rows[ $i ]->field_parcels, 'gnr' );
+				$o['capture_lat'] = null !== $rows[ $i ]->capture_lat ? (float) $rows[ $i ]->capture_lat : null;
+				$o['capture_lng'] = null !== $rows[ $i ]->capture_lng ? (float) $rows[ $i ]->capture_lng : null;
+				$o['capture_accuracy_m'] = null !== $rows[ $i ]->capture_accuracy_m ? (int) $rows[ $i ]->capture_accuracy_m : null;
+				$o['erfassung_lat'] = $o['capture_lat'];
+				$o['erfassung_lng'] = $o['capture_lng'];
+				$o['erfassung_genauigkeit_m'] = $o['capture_accuracy_m'];
 				$out[ $i ]      = $o;
 			}
 			header( 'Content-Type: application/json; charset=utf-8' );

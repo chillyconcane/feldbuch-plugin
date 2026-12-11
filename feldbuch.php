@@ -2,7 +2,7 @@
 /**
  * Plugin Name: agridoc – Feldbuch für die Landwirtschaft
  * Description: agridoc – Dokumentation leicht gemacht. Flächen (Schläge, Rieden, Parzellen) per Satellitenkarte anlegen und Arbeiten (Pflanzenschutz, Düngung, ...) dokumentieren. PDF-Export für Kontrollen.
- * Version:     0.16.7
+ * Version:     0.17.0
  * Requires PHP: 7.4
  * Text Domain: feldbuch
  * License:     GPL-2.0-or-later
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FELDBUCH_VERSION', '0.16.7' );
+define( 'FELDBUCH_VERSION', '0.17.0' );
 define( 'FELDBUCH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FELDBUCH_URL', plugin_dir_url( __FILE__ ) );
 
