@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '13';
+	const DB_VERSION = '14';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -19,12 +19,33 @@ class Feldbuch_DB {
 
 	public static function activate() {
 		self::create_tables();
+		if ( self::schema_ok() ) {
+			update_option( 'feldbuch_db_version', self::DB_VERSION );
+			Feldbuch_Entry_Time::migrate_all();
+		}
 	}
 
 	public static function maybe_upgrade() {
 		if ( get_option( 'feldbuch_db_version' ) !== self::DB_VERSION ) {
 			self::create_tables();
+			if ( self::schema_ok() ) {
+				update_option( 'feldbuch_db_version', self::DB_VERSION );
+			}
 		}
+		if ( get_option( 'feldbuch_db_version' ) === self::DB_VERSION ) {
+			Feldbuch_Entry_Time::migrate_all();
+		}
+	}
+
+	/** Schema-Schritt prüfen, bevor die DB-Version gesetzt wird. */
+	private static function schema_ok() {
+		global $wpdb;
+		foreach ( array( 'created_utc', 'captured_at', 'time_status' ) as $col ) {
+			if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . self::t( 'entry' ) . ' LIKE %s', $col ) ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static function create_tables() {
@@ -156,6 +177,9 @@ class Feldbuch_DB {
 			creator_uid CHAR(36) NOT NULL DEFAULT '',
 			creator_name VARCHAR(190) NOT NULL DEFAULT '',
 			created_at DATETIME NOT NULL,
+			created_utc DATETIME NULL DEFAULT NULL,
+			captured_at DATETIME NULL DEFAULT NULL,
+			time_status VARCHAR(20) NOT NULL DEFAULT '',
 			PRIMARY KEY  (id),
 			KEY farm_date (farm_id,entry_date),
 			KEY field_id (field_id)
@@ -256,7 +280,6 @@ class Feldbuch_DB {
 		self::backfill_uuids();
 		self::backfill_idents();
 		Feldbuch_Identity::install_id();
-		update_option( 'feldbuch_db_version', self::DB_VERSION );
 	}
 
 	/** Bestehende Flächen ohne Kennung bekommen die Betriebsnummer ihres Landes (nur wenn eindeutig), sonst bleibt das Feld leer. */
