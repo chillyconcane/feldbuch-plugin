@@ -446,23 +446,29 @@
         /* ---------- Flächen ---------- */
 	function viewFields() {
 		var w = canWrite();
-		$('#fb-body').innerHTML = '<div class="fb-col fb-above">' +
-			'<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + (f.country ? ' · ' + esc(f.country) : '') + identTxt(f) + '</small>' + parcelTxt(f) + '</span><span>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? '<br>' + chip(ORGANIC[f.organic], f.organic === 'bio' ? 'good' : 'warn') : '') + '</span></li>'; }).join('') + '</ul>' +
-			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichne unten in der Karte ein Polygon (Symbol links in der Karte) oder importiere deine Flächen.' : '') + '</p>') + '</div>' +
-			'</div>' +
-			'<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
+		var list = '<ul class="fb-list" id="fb-flist">' + state.fields.map(function (f) { return '<li data-id="' + f.id + '"' + (state.sel === f.id ? ' class="on"' : '') + '><span>' + esc(f.name) + '<br><small>' + esc(KINDS[f.kind] || f.kind) + (f.crop ? ' · ' + esc(f.crop) : '') + (f.country ? ' · ' + esc(f.country) : '') + identTxt(f) + '</small>' + parcelTxt(f) + '</span><span>' + fmtNum(f.area_ha, 2) + ' ha' + (f.organic && f.organic !== 'konv' ? '<br>' + chip(ORGANIC[f.organic], f.organic === 'bio' ? 'good' : 'warn') : '') + '</span></li>'; }).join('') + '</ul>' +
+			(state.fields.length ? '<small>Summe: ' + fmtNum(state.fields.reduce(function (a, f) { return a + f.area_ha; }, 0), 2) + ' ha</small>' : '<p>Noch keine Flächen. ' + (w ? 'Zeichne in der Karte ein Polygon (Symbol links in der Karte) oder importiere deine Flächen.' : '') + '</p>');
+		var mapbar = '<div class="fb-mapbar"><div class="fb-search"><input id="fb-q" type="search" placeholder="Ort oder Adresse suchen …" autocomplete="off"><button type="button" class="fb-btn sec" id="fb-qgo">Suchen</button><ul id="fb-qres" class="fb-qres" hidden></ul></div>' +
 			'<div class="fb-base" id="fb-base"><button type="button" data-b="sat" class="on">Satellit</button><button type="button" data-b="osm">Karte (OSM)</button><button type="button" data-b="bm">basemap.at</button><button type="button" data-b="grau">Grau</button><button type="button" data-b="ortho">Orthofoto AT</button><button type="button" id="fb-kat" title="Grundstücksgrenzen und Nutzungsflächen (Katastralmappe, BEV), ab Zoomstufe 13">Grundstücke</button>' + (w ? '<button type="button" id="fb-parcel" title="Schaltet den Wahlmodus ein: Tippe oder klicke auf ein Grundstück, dann „Übernehmen“. Rechtsklick übernimmt das Grundstück direkt.">Grundstück wählen</button>' : '') + '</div>' +
-			(w ? '<div id="fb-pick" class="fb-pick" style="display:none"><span id="fb-pick-info">Tippe auf ein Grundstück (nur Österreich).</span><span id="fb-pick-warn" class="fb-pick-warn" hidden></span><button type="button" class="fb-btn" id="fb-pick-ok" disabled>Übernehmen</button><button type="button" class="fb-btn" id="fb-pick-open" hidden>Fläche öffnen</button><button type="button" class="fb-btn" id="fb-pick-dup" hidden>Trotzdem als Teilfläche anlegen</button><button type="button" class="fb-btn sec" id="fb-pick-no">Abbrechen</button></div>' : '') + '</div>' +
-			'<div id="fb-map" class="fb-map"></div>' + (w ? '<div class="fb-row fb-below"><div class="fb-col">' +
-			'<div id="fb-form"><strong>Neue Fläche</strong><p><small>Polygon in der Karte einzeichnen oder ein Grundstück mit „Grundstück wählen“ oder per Rechtsklick übernehmen (Österreich), dann Daten ergänzen.</small></p>' +
-				'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
-				'<label>Schlag-/Feldstücksnr. (optional)</label><input id="f-ref">' +
-				'<div class="fb-grid3"><div><label>Land</label><select id="f-country">' + countryOpts(true) + '</select></div><div><label>Bio-Status</label><select id="f-org">' + opt(ORGANIC) + '</select></div><div><label>Bio seit</label><input type="date" id="f-orgs"></div></div>' +
-				'<div id="f-identbox" style="display:none"><label>Kennung des Betriebs</label><select id="f-ident"></select></div>' +
-				'<div id="f-parcels" class="fb-parcels" style="display:none"></div>' +
-				'<button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn del" id="f-del" style="display:none">' + fbIcon('trash') + '<span>Löschen</span></button></div>' +
-				'</div><div class="fb-col"><label>Import (GeoJSON oder Shapefile als .zip)</label><input type="file" id="f-imp" accept=".geojson,.json,.zip"></div></div>' : '');
+			(w ? '<div id="fb-pick" class="fb-pick" style="display:none"><span id="fb-pick-info">Tippe auf ein Grundstück (nur Österreich).</span><span id="fb-pick-warn" class="fb-pick-warn" hidden></span><button type="button" class="fb-btn" id="fb-pick-ok" disabled>Übernehmen</button><button type="button" class="fb-btn" id="fb-pick-open" hidden>Fläche öffnen</button><button type="button" class="fb-btn" id="fb-pick-dup" hidden>Trotzdem als Teilfläche anlegen</button><button type="button" class="fb-btn sec" id="fb-pick-no">Abbrechen</button></div>' : '') + '</div>';
+		var form = w ? '<div class="fb-row fb-below"><div class="fb-col"><div id="fb-form">' +
+			'<label>Name</label><input id="f-name"><div class="fb-grid2"><div><label>Art</label><select id="f-kind">' + opt(KINDS) + '</select></div><div><label>Kultur</label><input id="f-crop"></div></div>' +
+			'<label>Schlag-/Feldstücksnr. (optional)</label><input id="f-ref">' +
+			'<div class="fb-grid3"><div><label>Land</label><select id="f-country">' + countryOpts(true) + '</select></div><div><label>Bio-Status</label><select id="f-org">' + opt(ORGANIC) + '</select></div><div><label>Bio seit</label><input type="date" id="f-orgs"></div></div>' +
+			'<div id="f-identbox" style="display:none"><label>Kennung des Betriebs</label><select id="f-ident"></select></div>' +
+			'<div id="f-parcels" class="fb-parcels" style="display:none"></div>' +
+			'<button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn del" id="f-del" style="display:none">' + fbIcon('trash') + '<span>Löschen</span></button></div>' +
+			'</div><div class="fb-col"><label>Import (GeoJSON oder Shapefile als .zip)</label><input type="file" id="f-imp" accept=".geojson,.json,.zip"></div></div>' : '';
+		$('#fb-body').innerHTML = '<div class="fb-col fb-above">' + list + '</div>' +
+			'<details class="fb-acc fb-newfield" id="fb-newfield"' + (state.fields.length ? '' : ' open') + '><summary>Neue Fläche</summary><div class="fb-accbody">' +
+			'<p><small>Polygon in der Karte einzeichnen oder ein Grundstück mit „Grundstück wählen“ oder per Rechtsklick übernehmen (Österreich), dann Daten ergänzen.</small></p>' +
+			mapbar + '<div id="fb-map" class="fb-map"></div>' + form + '</div></details>';
 		initMap(w);
+		var nf = $('#fb-newfield');
+		if (nf) {
+			nf.addEventListener('toggle', function () { if (nf.open && map) setTimeout(function () { map.invalidateSize(); }, 0); });
+			if (nf.open && map) setTimeout(function () { map.invalidateSize(); }, 0);
+		}
 		$('#fb-flist').querySelectorAll('li').forEach(function (li) { li.onclick = function () { selectField(+li.dataset.id); }; });
 		if (w) {
 			$('#f-save').onclick = saveField;
@@ -671,6 +677,8 @@
 		var f = state.fields.filter(function (x) { return x.id === id; })[0]; if (!f) return;
 		$('#fb-flist').querySelectorAll('li').forEach(function (li) { li.classList.toggle('on', +li.dataset.id === id); });
 		fieldLayer.eachLayer(function (l) { if (l._fid === id) map.fitBounds(l.getBounds().pad(0.3)); });
+		var nf = $('#fb-newfield');
+		if (nf && !nf.open) { nf.open = true; if (map) setTimeout(function () { map.invalidateSize(); }, 0); }
 		if (!canWrite()) return;
 		$('#f-name').value = f.name; $('#f-kind').value = f.kind; $('#f-crop').value = f.crop || ''; $('#f-ref').value = f.ref_nr || ''; $('#f-country').value = f.country || ''; $('#f-org').value = f.organic || 'konv'; $('#f-orgs').value = f.organic_since || '';
 		refreshIdent(f.ident_id);

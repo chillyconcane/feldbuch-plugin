@@ -52,6 +52,13 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Auf der App-Seite ist die WordPress-Werkzeugleiste für alle ausgeblendet (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar_on_app', '__return_false' )`); auf anderen Seiten sehen Administratoren sie weiterhin. Administratoren finden den Weg ins Backend im Kontomenü der App unter „WordPress-Verwaltung“.
 
+## 0.16.6 – Flächen-Seite und mobiles Menü
+
+- **Mobiles Menü:** Die neun Bereiche stehen am Handy in zwei bis drei Zeilen untereinander, jeweils mit Symbol und kurzer Beschriftung. Kein seitliches Scrollen mehr; der aktive Bereich ist hervorgehoben, die Ziele sind mindestens 44 px hoch.
+- **Flächen-Seite:** Die Flächenliste bleibt ganz oben. Suchleiste, Karte und Formular „Neue Fläche“ liegen darunter in einem Akkordeon. Es startet zugeklappt, wenn schon Flächen vorhanden sind, und offen, wenn noch keine Fläche existiert.
+- **Karte und Formular:** Beim Öffnen wird die Karte neu berechnet, damit keine graue Fläche entsteht. Zeichnen und „Grundstück wählen“ halten das Akkordeon offen; Schließen verwirft keine Eingaben.
+- **Vor dem Update:** keine Datenbank-, REST- oder Rechteänderung.
+
 ## 0.16.5 – Dezente Löschbuttons
 
 - **Einheitlich:** Löschen, Entfernen und Widerrufen nutzen eine ruhige Fläche mit Linie, ein lokales Symbol und eine sichtbare Beschriftung. Der rote Standardbutton entfällt; die Warnfarbe erscheint erst bei Hover/Fokus und im vorhandenen Bestätigungsdialog.
