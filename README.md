@@ -52,6 +52,13 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Auf der App-Seite ist die WordPress-Werkzeugleiste für alle ausgeblendet (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar_on_app', '__return_false' )`); auf anderen Seiten sehen Administratoren sie weiterhin. Administratoren finden den Weg ins Backend im Kontomenü der App unter „WordPress-Verwaltung“.
 
+## 0.16.0 – Einfach-Stil, Hilfe und Lade-Anzeigen
+
+- **Meine Darstellung:** Konto-Menü → „Meine Darstellung“: Normal oder Einfach pro Benutzer. Einfach zeigt 20 px Schrift, Textkontrast mindestens 7:1, mindestens 72 × 72 px große Ziele, eine Startseite mit Kacheln, unten Start/Einträge/Flächen/Mehr und Tabellen als beschriftete Karten. Umschalten geschieht ohne Neuladen; ungespeicherte Formularwerte bleiben erhalten. Die lokale Kopie ist je Installation und Benutzer getrennt; online gewinnt der Serverwert, bei Speicherfehler wird zurückgerollt.
+- **Hilfe:** Konto-Menü und Theme-Kopfzeile zeigen „Hilfe“ direkt vor „Abmelden“. Die lokale Kurzhilfe erklärt Eintrag, Fläche und PDF in drei bebilderten Schritten, dazu Zeitangaben, Berichtigung, Nur-lesen und eine Support-Vorschau ohne Tokens, Namen, Einträge oder Standorte. `help.html` funktioniert nach der Installation auch offline; der Service Worker lädt die Hilfe-Dateien vor. `feldbuch_url_help` und `feldbuch_url_support` sind optional im Admin.
+- **Lade-Anzeigen:** Ring in der Kopfzeile nach 250 ms, mindestens 400 ms sichtbar; Fortschritts-Mauszeiger; der betätigte Schreibknopf wird gesperrt und zeigt „Speichern …“. Export, Import und Etikett-Erkennung zeigen „Einen Moment …“, nach 15 s den Hinweis „Das dauert länger als üblich“. Lange Vorgänge lassen sich über „Abbrechen“ in der Lade-Anzeige beenden. REST-Anfragen brechen nach 60 s ab, die lokale Erkennung nach 120 s. Bei einem Schreib-Timeout heißt es „Speicherstand unklar. Bitte Einträge neu laden.“; es gibt keine automatische Wiederholung.
+- **Vor dem Update:** Datenbank sichern. Es gibt keine neuen Pflichtfelder; Rechte und vorhandene Daten bleiben unverändert.
+
 ## 0.15.6 – Durchgeführt und erfasst getrennt
 
 - **Zwei Zeitangaben je Eintrag:** „Durchgeführt am/um“ ist Datum und optionale Uhrzeit der Arbeit (beides vom Nutzer). „Erfasst am/um“ ist der serverseitige Zeitpunkt der Eintragung samt Name; er ist nicht bearbeitbar. Liste und PDF verwenden dieselben Begriffe.

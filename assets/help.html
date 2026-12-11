@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f5d3a">
+<title>Hilfe – agridoc</title>
+<link rel="stylesheet" href="help.css">
+</head>
+<body class="fb-help-page">
+<main id="help" class="fb-help-standalone"></main>
+<noscript>
+        <div class="fb-help-noscript">
+                <h1>Hilfe</h1>
+                <p>So geht’s in drei Schritten: Eintrag machen, Fläche anlegen, PDF exportieren.</p>
+                <p>Durchgeführt am/um ist die Arbeit, erfasst am/um ist der Speicherzeitpunkt. Berichtigungen bleiben als neue Einträge erhalten.</p>
+                <p>Für die ausführliche Hilfe und den Support öffne die App und tippe auf „Hilfe“.</p>
+        </div>
+</noscript>
+<script src="help.js"></script>
+<script>
+( function () {
+        'use strict';
+        var q = new URLSearchParams( window.location.search );
+        window.FeldbuchHelp.render( document.getElementById( 'help' ), {
+                standalone: true,
+                assets: '',
+                version: q.get( 'version' ) || '',
+                themeVersion: q.get( 'theme' ) || '',
+                helpUrl: q.get( 'help' ) || '',
+                supportUrl: q.get( 'support' ) || '',
+                role: q.get( 'role' ) || '',
+                mode: q.get( 'mode' ) || 'normal'
+        } );
+}() );
+</script>
+</body>
+</html>

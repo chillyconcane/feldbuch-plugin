@@ -18,6 +18,7 @@ class Feldbuch_Client {
 	const RATE_LIMIT  = 10; // Registrierungen pro Stunde und IP
 	const MAX_CLIENTS = 20;
 	const SCHEMES     = array( 'standard', 'kornfeld', 'nacht', 'wald-rot', 'weinrot' );
+	const MODES       = array( 'normal', 'einfach' );
 
 	/** @var object|null|false Zugang zum Token dieser Anfrage (false = noch nicht geprüft). */
 	private static $current = false;
@@ -414,16 +415,37 @@ class Feldbuch_Client {
 	/* ---------- Farbschema ---------- */
 
 	public static function prefs_get() {
-		$s = (string) get_user_meta( get_current_user_id(), 'feldbuch_scheme', true );
-		return array( 'scheme' => in_array( $s, self::SCHEMES, true ) ? $s : 'standard' );
+		$uid    = get_current_user_id();
+		$scheme = (string) get_user_meta( $uid, 'feldbuch_scheme', true );
+		$mode   = (string) get_user_meta( $uid, 'feldbuch_mode', true );
+		return array(
+			'scheme' => in_array( $scheme, self::SCHEMES, true ) ? $scheme : 'standard',
+			'mode'   => in_array( $mode, self::MODES, true ) ? $mode : 'normal',
+		);
 	}
 
+	/** Beide Einstellungen einzeln oder zusammen; ungültig = 400 ohne Teiländerung. */
 	public static function prefs_set( $req ) {
-		$s = (string) $req->get_param( 'scheme' );
-		if ( ! in_array( $s, self::SCHEMES, true ) ) {
+		$uid        = get_current_user_id();
+		$has_scheme = null !== $req->get_param( 'scheme' );
+		$has_mode   = null !== $req->get_param( 'mode' );
+		if ( ! $has_scheme && ! $has_mode ) {
+			return new WP_Error( 'feldbuch_prefs', 'Keine Einstellung angegeben.', array( 'status' => 400 ) );
+		}
+		$scheme = $has_scheme ? (string) $req->get_param( 'scheme' ) : null;
+		$mode   = $has_mode ? (string) $req->get_param( 'mode' ) : null;
+		if ( $has_scheme && ! in_array( $scheme, self::SCHEMES, true ) ) {
 			return new WP_Error( 'feldbuch_scheme', 'Dieses Farbschema gibt es nicht.', array( 'status' => 400 ) );
 		}
-		update_user_meta( get_current_user_id(), 'feldbuch_scheme', $s );
-		return array( 'scheme' => $s );
+		if ( $has_mode && ! in_array( $mode, self::MODES, true ) ) {
+			return new WP_Error( 'feldbuch_mode', 'Diese Darstellung gibt es nicht.', array( 'status' => 400 ) );
+		}
+		if ( $has_scheme ) {
+			update_user_meta( $uid, 'feldbuch_scheme', $scheme );
+		}
+		if ( $has_mode ) {
+			update_user_meta( $uid, 'feldbuch_mode', $mode );
+		}
+		return self::prefs_get();
 	}
 }

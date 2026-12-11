@@ -28,10 +28,16 @@ class Feldbuch_App {
 		wp_enqueue_script( 'fb-shp', $u . 'vendor/shp/shp.min.js', array(), '6', true );
 		wp_enqueue_style( 'fb-schemes', $u . 'schemes.css', array( 'fb-app' ), FELDBUCH_VERSION );
 		wp_enqueue_style( 'fb-setup', $u . 'setup.css', array( 'fb-app' ), FELDBUCH_VERSION );
+		wp_enqueue_style( 'fb-busy', $u . 'busy.css', array( 'fb-app' ), FELDBUCH_VERSION );
+		wp_enqueue_style( 'fb-simple', $u . 'simple.css', array( 'fb-app', 'fb-busy' ), FELDBUCH_VERSION );
+		wp_enqueue_style( 'fb-help', $u . 'help.css', array( 'fb-app', 'fb-simple' ), FELDBUCH_VERSION );
 		wp_enqueue_script( 'fb-prefs', $u . 'prefs.js', array(), FELDBUCH_VERSION, true );
+		wp_enqueue_script( 'fb-busy', $u . 'busy.js', array(), FELDBUCH_VERSION, true );
+		wp_enqueue_script( 'fb-simple', $u . 'simple.js', array( 'fb-prefs' ), FELDBUCH_VERSION, true );
+		wp_enqueue_script( 'fb-help', $u . 'help.js', array(), FELDBUCH_VERSION, true );
 		wp_enqueue_script( 'fb-setup', $u . 'setup.js', array( 'fb-qr' ), FELDBUCH_VERSION, true );
 		wp_enqueue_script( 'fb-qr', $u . 'vendor/qrcode/qrcode.js', array(), '2.0.4', true );
-		wp_enqueue_script( 'fb-app', $u . 'app.js', array( 'fb-draw', 'fb-shp', 'fb-qr', 'fb-prefs', 'fb-setup' ), FELDBUCH_VERSION, true );
+		wp_enqueue_script( 'fb-app', $u . 'app.js', array( 'fb-draw', 'fb-shp', 'fb-qr', 'fb-prefs', 'fb-busy', 'fb-simple', 'fb-help', 'fb-setup' ), FELDBUCH_VERSION, true );
 		wp_localize_script(
 			'fb-app',
 			'FELDBUCH',
@@ -41,6 +47,10 @@ class Feldbuch_App {
 				'join'        => $join,
 				'pwa'         => $pwa && ! is_user_logged_in(),
 				'scheme'      => is_user_logged_in() ? (string) get_user_meta( get_current_user_id(), 'feldbuch_scheme', true ) : '',
+				'mode'        => is_user_logged_in() ? (string) get_user_meta( get_current_user_id(), 'feldbuch_mode', true ) : '',
+				'install'     => Feldbuch_Identity::install_id(),
+				'userId'      => get_current_user_id(),
+				'themeVersion' => (string) wp_get_theme()->get( 'Version' ),
 				'logo'        => $u . 'agridoc-logo.svg',
 				'version'     => FELDBUCH_VERSION,
 				'today'       => Feldbuch_Entry_Time::today(),
@@ -57,10 +67,13 @@ class Feldbuch_App {
 				'leafletImgs' => $u . 'vendor/leaflet/images/',
 				'ocr'         => $u . 'vendor/tesseract/',
 				'icon'        => $u . 'agridoc-icon-256.png',
+				'assets'      => $u,
 				'legal'       => array(
 					'imprint' => esc_url( get_option( 'feldbuch_url_imprint', '' ) ),
 					'privacy' => esc_url( get_option( 'feldbuch_url_privacy', '' ) ),
 				),
+				'helpUrl'     => esc_url_raw( get_option( 'feldbuch_url_help', '' ) ),
+				'supportUrl'  => esc_url_raw( get_option( 'feldbuch_url_support', '' ) ),
 			)
 		);
 		return '<div id="feldbuch-app" class="fb-app"><p>agridoc wird geladen …</p></div>';

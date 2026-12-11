@@ -59,6 +59,24 @@ class Feldbuch_Admin {
 			update_option( 'feldbuch_allow_signup', empty( $_POST['allow_signup'] ) ? 0 : 1 );
 			update_option( 'feldbuch_url_imprint', esc_url_raw( wp_unslash( $_POST['url_imprint'] ?? '' ) ) );
 			update_option( 'feldbuch_url_privacy', esc_url_raw( wp_unslash( $_POST['url_privacy'] ?? '' ) ) );
+			$help = esc_url_raw( wp_unslash( $_POST['url_help'] ?? '' ) );
+			if ( $help && ! preg_match( '#^https?://#i', $help ) ) {
+				$help = '';
+			}
+			update_option( 'feldbuch_url_help', $help );
+			$support = trim( (string) wp_unslash( $_POST['url_support'] ?? '' ) );
+			if ( '' !== $support ) {
+				if ( 0 === stripos( $support, 'mailto:' ) ) {
+					$mail    = sanitize_email( substr( $support, 7 ) );
+					$support = ( $mail && is_email( $mail ) ) ? 'mailto:' . $mail : '';
+				} else {
+					$support = esc_url_raw( $support );
+					if ( ! preg_match( '#^https?://#i', $support ) ) {
+						$support = '';
+					}
+				}
+			}
+			update_option( 'feldbuch_url_support', $support );
 			$late = isset( $_POST['late_days'] ) && '' !== $_POST['late_days'] ? (int) $_POST['late_days'] : 3;
 			update_option( 'feldbuch_late_days', max( 0, min( 365, $late ) ) );
 			$name = sanitize_text_field( wp_unslash( $_POST['farm_name'] ?? '' ) );
@@ -110,6 +128,12 @@ class Feldbuch_Admin {
 				<table class="form-table">
 					<tr><th>Hinweis nach … Tagen</th><td><input name="late_days" type="number" min="0" max="365" step="1" class="small-text" value="<?php echo esc_attr( Feldbuch_Entry_Time::late_days() ); ?>">
 						<p class="description">Einträge, die mehr als so viele Kalendertage nach der Durchführung erfasst werden, werden als „nachträglich erfasst“ gekennzeichnet. 0 = schon ab dem nächsten Tag. Gilt für App, PDF und Export.</p></td></tr>
+				</table>
+				<h2>Hilfe und Support</h2>
+				<p>Die lokale Kurzhilfe ist immer in der App verfügbar und funktioniert nach der Installation auch offline. Zusätzliche Adressen sind freiwillig; leere Felder blenden den jeweiligen Knopf aus.</p>
+				<table class="form-table">
+					<tr><th>Ausführliche Hilfe (URL)</th><td><input name="url_help" type="url" class="regular-text" placeholder="https://…" value="<?php echo esc_attr( get_option( 'feldbuch_url_help', '' ) ); ?>"><p class="description">Nur http/https. Leer = nur lokale Kurzhilfe.</p></td></tr>
+					<tr><th>Support (URL oder mailto:)</th><td><input name="url_support" type="text" class="regular-text" placeholder="mailto:hilfe@example.at oder https://…" value="<?php echo esc_attr( get_option( 'feldbuch_url_support', '' ) ); ?>"><p class="description">Nur http/https oder eine geprüfte mailto-Adresse. Leer = kein Support-Knopf.</p></td></tr>
 				</table>
 				<h2>Impressum und Datenschutz</h2>
 				<p>Die Links erscheinen unten in der App. Wer die Anwendung für andere Betriebe anbietet (Community), braucht ein Impressum und eine Datenschutzerklärung. Die App überträgt die IP-Adresse der Nutzer an Kartenanbieter (Esri, basemap.at, OpenStreetMap) und bei der Ortssuche den Suchtext an Nominatim. Das gehört in die Datenschutzerklärung. Kein Rechtstext, bitte im Zweifel rechtlich prüfen lassen.</p>

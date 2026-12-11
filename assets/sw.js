@@ -12,7 +12,17 @@ var OFFLINE = ASSETS + 'offline.html';
 self.addEventListener('install', function (e) {
 	e.waitUntil(
 		caches.open(CACHE).then(function (c) {
-			return c.addAll([OFFLINE, ASSETS + 'icon-192.png', ASSETS + 'agridoc-logo.svg']);
+			return c.addAll([
+                                OFFLINE,
+                                ASSETS + 'icon-192.png',
+                                ASSETS + 'agridoc-logo.svg',
+                                ASSETS + 'help.html',
+                                ASSETS + 'help.js',
+                                ASSETS + 'help.css',
+                                ASSETS + 'help-images/step-entry.svg',
+                                ASSETS + 'help-images/step-field.svg',
+                                ASSETS + 'help-images/step-pdf.svg'
+                        ]);
 		}).then(function () { return self.skipWaiting(); })
 	);
 });
