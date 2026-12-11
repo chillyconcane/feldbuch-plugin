@@ -24,6 +24,7 @@
 .fb-app[data-fb-mode="einfach"] :is(.fb-btn,button,input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:1.05rem;padding:14px 16px}
 .fb-app[data-fb-mode="einfach"] label{font-size:1rem;letter-spacing:0;text-transform:none}
 .fb-app[data-fb-mode="einfach"] .fb-btn{margin-top:16px}
+.fb-app[data-fb-mode="einfach"] .fb-btn.del.icon{width:72px}
 .fb-app[data-fb-mode="einfach"] :is(button,a,input,select,textarea,summary):focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 .fb-app[data-fb-mode="einfach"] :is(.fb-ahint,.fb-prefs-status,.fb-msg,small,label,.fb-chip,.fb-kicker,.fb-mut,.fb-meta){font-size:1rem}
 .fb-app[data-fb-mode="einfach"] .fb-grid2,.fb-app[data-fb-mode="einfach"] .fb-grid3{gap:12px}

@@ -52,6 +52,13 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Auf der App-Seite ist die WordPress-Werkzeugleiste für alle ausgeblendet (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar_on_app', '__return_false' )`); auf anderen Seiten sehen Administratoren sie weiterhin. Administratoren finden den Weg ins Backend im Kontomenü der App unter „WordPress-Verwaltung“.
 
+## 0.16.5 – Dezente Löschbuttons
+
+- **Einheitlich:** Löschen, Entfernen und Widerrufen nutzen eine ruhige Fläche mit Linie, ein lokales Symbol und eine sichtbare Beschriftung. Der rote Standardbutton entfällt; die Warnfarbe erscheint erst bei Hover/Fokus und im vorhandenen Bestätigungsdialog.
+- **Symbol und Name:** Papierkorb für Löschen/Entfernen, Zurück-Pfeil für Widerrufen. Wo nur das Symbol Platz hat, trägt der Button einen zugänglichen Namen, z. B. „Kennung löschen“ oder „Mitglied entfernen“. „Widerrufen“, „Entfernen“, „Berichtigen“ und „Entlöschen“ behalten ihre Bedeutung; es gibt keine neue Löschmöglichkeit und keine geänderten Rechte.
+- **Einfach-Stil:** sichtbare Beschriftung und mindestens 72 × 72 px große Ziele; sonst mindestens 44 px. Tastaturfokus bleibt sichtbar.
+- **Vor dem Update:** keine Datenbankänderung, keine Migration nötig.
+
 ## 0.16.0 – Einfach-Stil, Hilfe und Lade-Anzeigen
 
 - **Meine Darstellung:** Konto-Menü → „Meine Darstellung“: Normal oder Einfach pro Benutzer. Einfach zeigt 20 px Schrift, Textkontrast mindestens 7:1, mindestens 72 × 72 px große Ziele, eine Startseite mit Kacheln, unten Start/Einträge/Flächen/Mehr und Tabellen als beschriftete Karten. Umschalten geschieht ohne Neuladen; ungespeicherte Formularwerte bleiben erhalten. Die lokale Kopie ist je Installation und Benutzer getrennt; online gewinnt der Serverwert, bei Speicherfehler wird zurückgerollt.
@@ -86,7 +93,7 @@ Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-
 - **Farbschema pro Benutzer:** Standard, Kornfeld, Nacht, Wald & Rot, Weinrot. Gespeichert am Benutzer und im Gerät, wirkt sofort, nur in der App.
 - **Layouts:** Handy, Tablet quer und PC ohne seitliches Scrollen, Touch-Ziele ab 44 px.
 - **Erweiterungspunkte (Filter):** `feldbuch_device_setup_allowed` (Standard: Inhaber eines Betriebs oder WP-Administrator; Argumente: erlaubt, Benutzer-ID, Ziel-Benutzer-ID, Betriebs-ID) und `feldbuch_max_clients_per_user` (Standard 20).
-- Noch nicht enthalten: Offline-Einträge und „Hier bin ich“ (0.16.0).
+- Noch nicht enthalten: Offline-Einträge und „Hier bin ich“ (weiterhin offen).
 
 ## 0.14.0 – Einladung per QR-Code, Grundstück wählen
 
