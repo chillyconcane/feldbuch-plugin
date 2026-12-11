@@ -261,5 +261,5 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-saved-sum{margin:0 0 18px;font-size:1.05rem;line-height:1.4}
 .fb-saved-actions{display:flex;flex-direction:column;gap:8px}
 .fb-saved-actions .fb-btn{width:100%;min-height:52px}
-.fb-start-recorder{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
-.fb-start-recorder .fb-tile{min-height:150px}
+.fb-start.fb-start-recorder{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.fb-start.fb-start-recorder .fb-tile{min-height:150px}
