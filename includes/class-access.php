@@ -34,6 +34,37 @@ class Feldbuch_Access {
 		return $ids ? get_permalink( $ids[0] ) : '';
 	}
 
+	/** true, wenn die aktuelle Anfrage die App-Seite ist – auch vor dem Haupt-Query (z. B. beim Filter show_admin_bar). */
+	public static function is_app_request() {
+		if ( function_exists( 'is_page' ) && is_page() && in_array( (int) get_queried_object_id(), self::app_page_ids(), true ) ) {
+			return true;
+		}
+		if ( empty( $_SERVER['REQUEST_URI'] ) ) {
+			return false;
+		}
+		$req_path  = wp_parse_url( wp_unslash( $_SERVER['REQUEST_URI'] ), PHP_URL_PATH );
+		$req_query = isset( $_SERVER['QUERY_STRING'] ) ? (string) $_SERVER['QUERY_STRING'] : '';
+		// App-Seite als statische Startseite: Permalink ist "/", daher über page_on_front prüfen.
+		if ( 'page' === get_option( 'show_on_front' ) && in_array( (int) get_option( 'page_on_front' ), self::app_page_ids(), true ) ) {
+			$home_path = wp_parse_url( home_url( '/' ), PHP_URL_PATH );
+			if ( untrailingslashit( (string) $home_path ) === untrailingslashit( (string) $req_path ) ) {
+				return true;
+			}
+		}
+		foreach ( self::app_page_ids() as $id ) {
+			$link  = get_permalink( $id );
+			$path  = wp_parse_url( $link, PHP_URL_PATH );
+			$query = (string) wp_parse_url( $link, PHP_URL_QUERY );
+			if ( $path && '/' !== $path && untrailingslashit( $path ) === untrailingslashit( (string) $req_path ) ) {
+				return true;
+			}
+			if ( '' !== $query && $query === $req_query ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static function is_admin_user() {
 		return current_user_can( 'manage_options' );
 	}

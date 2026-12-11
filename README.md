@@ -50,7 +50,16 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 ### Kennung je Fläche, Werkzeugleiste
 
-Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Nutzer ohne Admin-Rechte sehen die WordPress-Werkzeugleiste nicht (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar', '__return_false' )`).
+Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Auf der App-Seite ist die WordPress-Werkzeugleiste für alle ausgeblendet (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar_on_app', '__return_false' )`); auf anderen Seiten sehen Administratoren sie weiterhin. Administratoren finden den Weg ins Backend im Kontomenü der App unter „WordPress-Verwaltung“.
+
+## 0.15.5 – Grundstücksnummer an Flächen, Werkzeugleiste
+
+- **KG/GNR an Flächen:** Beim Übernehmen eines Grundstücks aus der Karte (Wahlmodus oder Rechtsklick) werden Katastralgemeinde (KG) und Grundstücksnummer (GNR) fest an der Fläche gespeichert (Tabelle `field_parcel`, Zuordnungen werden nur mit `removed_at` beendet). Der Name der Fläche bleibt frei änderbar, die Schlag-/Feldstücksnummer (`ref_nr`) bleibt davon unabhängig.
+- **Doppelte Grundstücke:** Ist das Grundstück schon als Fläche angelegt, zeigt die Auswahlleiste eine Warnung mit „Fläche öffnen“ und „Trotzdem als Teilfläche anlegen“. Ohne Auswahl wird nichts übernommen; direkte Duplikate lehnt der Server mit HTTP 409 ab.
+- **Anzeige und Entfernen:** Die Flächenliste zeigt „KG 12345 · Gst 123/1“ (bei mehreren „+N weitere“). Im Flächenformular steht die schreibgeschützte Zuordnung mit „Entfernen“ (nur Inhaber); die Fläche bleibt bestehen.
+- **Export:** PDF zeigt die Grundstücke bei der Fläche. CSV/JSON enthalten zusätzlich `kg`, `gnr` (mehrere mit Semikolon, im JSON als Liste) und `schlag_feldstuecksnr`; das JSON enthält außerdem eine Flächenübersicht (`flaechen`).
+- **Werkzeugleiste:** Auf der App-Seite ist die WordPress-Werkzeugleiste für alle ausgeblendet, auch für Administratoren (Filter `feldbuch_hide_admin_bar_on_app`, Standard `true`). Auf anderen Seiten bleibt das bisherige Verhalten. Administratoren erreichen das Backend über „WordPress-Verwaltung“ im Kontomenü der App.
+- Nur Österreich (BEV). Kein Zusammenführen/Teilen-Dialog, kein Import von KG/GNR, kein nachträgliches Zuordnen für Bestandsflächen.
 
 ## 0.15.0 – App installieren, Geräte verbinden, Farbschema
 
