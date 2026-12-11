@@ -426,6 +426,16 @@ class Feldbuch_REST {
 					'type'          => $e->type,
 					'entry_date'    => $e->entry_date,
 					'created_at'    => $e->created_at,
+					'created_utc'   => $e->created_utc,
+					'captured_at'   => $e->captured_at,
+					'creator_name'  => $e->creator_name,
+					'received_at'   => Feldbuch_Entry_Time::received_iso( $e ),
+					'received_local' => Feldbuch_Entry_Time::received_local( $e ),
+					'received_display' => Feldbuch_Entry_Time::received_display( $e ),
+					'performed_display' => Feldbuch_Entry_Time::performed_display( $e ),
+					'time_status'   => Feldbuch_Entry_Time::time_status( $e ),
+					'nachtraeglich' => Feldbuch_Entry_Time::is_late( $e ) ? 1 : 0,
+					'late_note'     => Feldbuch_Entry_Time::late_note( $e ),
 					'crop'          => $e->crop,
 					'product'       => $e->product,
 					'reg_nr'        => $e->reg_nr,
@@ -472,9 +482,9 @@ class Feldbuch_REST {
 		$p    = $req->get_json_params() ?: array();
 		$farm = (int) $req['id'];
 		$type = in_array( $p['type'] ?? '', self::TYPES, true ) ? $p['type'] : '';
-		$date = (string) ( $p['entry_date'] ?? '' );
+		$date = Feldbuch_Entry_Time::normalize_date( $p['entry_date'] ?? '' );
 		$ids  = array_filter( array_map( 'intval', (array) ( $p['field_ids'] ?? array() ) ) );
-		if ( ! $type || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) || ! $ids ) {
+		if ( ! $type || ! $date || ! $ids ) {
 			return new WP_Error( 'feldbuch_entry', 'Typ, Datum und mindestens eine Fläche sind erforderlich.', array( 'status' => 400 ) );
 		}
 		if ( 'pflanzenschutz' === $type ) {
@@ -488,8 +498,9 @@ class Feldbuch_REST {
 				return new WP_Error( 'feldbuch_entry', 'Bei Pflanzenschutz ist der EPPO-Code der Kultur anzugeben (3 bis 10 Zeichen, z. B. VITVI für Wein).', array( 'status' => 400 ) );
 			}
 		}
-		$time = trim( (string) ( $p['entry_time'] ?? '' ) );
-		if ( '' !== $time && ! preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', $time ) ) {
+		$time_raw = trim( (string) ( $p['entry_time'] ?? '' ) );
+		$time     = Feldbuch_Entry_Time::normalize_time( $time_raw );
+		if ( '' !== $time_raw && '' === $time ) {
 			return new WP_Error( 'feldbuch_entry', 'Die Uhrzeit muss im Format HH:MM angegeben werden.', array( 'status' => 400 ) );
 		}
 		$app_type = in_array( $p['app_type'] ?? '', self::APP_TYPES, true ) ? $p['app_type'] : '';
@@ -552,6 +563,8 @@ class Feldbuch_REST {
 		// Gesamtmenge nur bei echten "je ha"-Einheiten (nicht bei mm, Körner/m², GVE/ha, Schnitt)
 		$summable = (bool) preg_match( '#/ha$#', $unit_in ) && 0 !== strpos( $unit_in, 'GVE' );
 		$created  = 0;
+		$now_local = Feldbuch_Entry_Time::now_local();
+		$now_utc   = Feldbuch_Entry_Time::now_utc();
 		foreach ( $ids as $fid ) {
 			$field = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . Feldbuch_DB::t( 'field' ) . ' WHERE id=%d AND farm_id=%d', $fid, $farm ) );
 			if ( ! $field ) {
@@ -588,7 +601,10 @@ class Feldbuch_REST {
 					'geojson'         => ( 'pflanzenschutz' === $type && $field->geojson ) ? $field->geojson : null,
 					'corrects_id'     => $old ? $old_id : null,
 					'notes'           => sanitize_textarea_field( (string) ( $p['notes'] ?? '' ) ),
-					'created_at'      => current_time( 'mysql' ),
+					'created_at'      => $now_local,
+					'created_utc'     => $now_utc,
+					'captured_at'     => null,
+					'time_status'     => Feldbuch_Entry_Time::STATUS_SERVER,
 				) )
 			);
 			++$created;
@@ -897,55 +913,67 @@ class Feldbuch_REST {
 		exit;
 	}
 
+	/** Eine Exportzeile; CSV und JSON nutzen dieselben Felder. */
+	private static function export_row( $e ) {
+		$c = $e->geojson ? Feldbuch_Geo::center( $e->geojson ) : null;
+		return array(
+			'id'                    => $e->uuid,
+			'status'                => $e->superseded_by ? 'berichtigt' : ( $e->voided_at ? 'storniert' : 'aktiv' ),
+			'berichtigung_zu'       => $e->corrects_uuid ?: '',
+			'berichtigt_durch'      => $e->superseded_uuid ?: '',
+			'datum'                 => $e->entry_date,
+			'uhrzeit'               => $e->entry_time,
+			'taetigkeit'            => Feldbuch_PDF::type_label( $e->type ),
+			'flaeche'               => $e->field_name,
+			'flaeche_nr'            => $e->field_ref,
+			'kg'                    => implode( '; ', array_column( $e->field_parcels, 'kg' ) ),
+			'gnr'                   => implode( '; ', array_column( $e->field_parcels, 'gnr' ) ),
+			'schlag_feldstuecksnr'  => $e->field_ref,
+			'flaeche_id'            => $e->field_uuid,
+			'flaeche_ha'            => null !== $e->field_area ? (float) $e->field_area : '',
+			'lage_lat'              => $c ? $c[0] : '',
+			'lage_lng'              => $c ? $c[1] : '',
+			'kultur'                => $e->crop,
+			'eppo_code'             => $e->eppo_code,
+			'bbch'                  => $e->bbch,
+			'mittel'                => $e->product,
+			'zulassungsnr'          => $e->reg_nr,
+			'anwendungsart'         => $e->app_type,
+			'menge_je_ha'           => null !== $e->amount_per_ha ? (float) $e->amount_per_ha : '',
+			'einheit'               => $e->unit,
+			'behandelte_flaeche_ha' => null !== $e->treated_area_ha ? (float) $e->treated_area_ha : '',
+			'gesamtmenge'           => null !== $e->total_amount ? (float) $e->total_amount : '',
+			'wartefrist_tage'       => null !== $e->waiting_days ? (int) $e->waiting_days : '',
+			'grund'                 => $e->reason,
+			'anwender'              => $e->operator ?: $e->user_name,
+			'witterung'             => $e->weather,
+			'geraet'                => (string) $e->device_name,
+			'geraet_verbunden'      => (string) $e->device2_name,
+			'betriebsstunden'       => null !== $e->hours ? (float) $e->hours : '',
+			'bemerkung'             => $e->notes,
+			'erfasst_am'            => $e->created_at,
+			'erfasst_von'           => $e->creator_name ?: $e->user_name,
+			'storniert_am'          => (string) $e->voided_at,
+			'storniert_von'         => $e->voided_by,
+			'erfasst_am_iso'        => Feldbuch_Entry_Time::received_iso( $e ),
+			'durchgefuehrt_am'      => $e->entry_date,
+			'durchgefuehrt_um'      => $e->entry_time,
+			'nachtraeglich'         => Feldbuch_Entry_Time::is_late( $e ) ? 1 : 0,
+			'zeitstatus'            => Feldbuch_Entry_Time::time_status( $e ),
+			'received_at'           => Feldbuch_Entry_Time::received_iso( $e ),
+			'am_geraet_erfasst'     => '',
+		);
+	}
+
 	/** Strukturierter Export (CSV oder JSON) der Einträge, maschinenlesbar. Gleiche Filter wie das PDF. */
 	public static function export( $req ) {
 		$farm = Feldbuch_DB::get_farm( (int) $req['id'] );
 		$json = 'json' === (string) $req->get_param( 'format' );
 		$rows = self::attach_parcels( array_reverse( self::query_entries( $req, 100000 ) ), (int) $req['id'] );
-		$head = array( 'id', 'status', 'berichtigung_zu', 'berichtigt_durch', 'datum', 'uhrzeit', 'taetigkeit', 'flaeche', 'flaeche_nr', 'kg', 'gnr', 'schlag_feldstuecksnr', 'flaeche_id', 'flaeche_ha', 'lage_lat', 'lage_lng', 'kultur', 'eppo_code', 'bbch', 'mittel', 'zulassungsnr', 'anwendungsart', 'menge_je_ha', 'einheit', 'behandelte_flaeche_ha', 'gesamtmenge', 'wartefrist_tage', 'grund', 'anwender', 'witterung', 'geraet', 'geraet_verbunden', 'betriebsstunden', 'bemerkung', 'erfasst_am', 'erfasst_von', 'storniert_am', 'storniert_von' );
+		$head = array( 'id', 'status', 'berichtigung_zu', 'berichtigt_durch', 'datum', 'uhrzeit', 'taetigkeit', 'flaeche', 'flaeche_nr', 'kg', 'gnr', 'schlag_feldstuecksnr', 'flaeche_id', 'flaeche_ha', 'lage_lat', 'lage_lng', 'kultur', 'eppo_code', 'bbch', 'mittel', 'zulassungsnr', 'anwendungsart', 'menge_je_ha', 'einheit', 'behandelte_flaeche_ha', 'gesamtmenge', 'wartefrist_tage', 'grund', 'anwender', 'witterung', 'geraet', 'geraet_verbunden', 'betriebsstunden', 'bemerkung', 'erfasst_am', 'erfasst_von', 'storniert_am', 'storniert_von', 'erfasst_am_iso', 'durchgefuehrt_am', 'durchgefuehrt_um', 'nachtraeglich', 'zeitstatus', 'received_at', 'am_geraet_erfasst' );
 		$out  = array();
 		foreach ( $rows as $e ) {
-			$c     = $e->geojson ? Feldbuch_Geo::center( $e->geojson ) : null;
-			$out[] = array(
-				'id'                    => $e->uuid,
-				'status'                => $e->superseded_by ? 'berichtigt' : ( $e->voided_at ? 'storniert' : 'aktiv' ),
-				'berichtigung_zu'       => $e->corrects_uuid ?: '',
-				'berichtigt_durch'      => $e->superseded_uuid ?: '',
-				'datum'                 => $e->entry_date,
-				'uhrzeit'               => $e->entry_time,
-				'taetigkeit'            => Feldbuch_PDF::type_label( $e->type ),
-				'flaeche'               => $e->field_name,
-				'flaeche_nr'            => $e->field_ref,
-				'kg'                    => implode( '; ', array_column( $e->field_parcels, 'kg' ) ),
-				'gnr'                   => implode( '; ', array_column( $e->field_parcels, 'gnr' ) ),
-				'schlag_feldstuecksnr'  => $e->field_ref,
-				'flaeche_id'            => $e->field_uuid,
-				'flaeche_ha'            => null !== $e->field_area ? (float) $e->field_area : '',
-				'lage_lat'              => $c ? $c[0] : '',
-				'lage_lng'              => $c ? $c[1] : '',
-				'kultur'                => $e->crop,
-				'eppo_code'             => $e->eppo_code,
-				'bbch'                  => $e->bbch,
-				'mittel'                => $e->product,
-				'zulassungsnr'          => $e->reg_nr,
-				'anwendungsart'         => $e->app_type,
-				'menge_je_ha'           => null !== $e->amount_per_ha ? (float) $e->amount_per_ha : '',
-				'einheit'               => $e->unit,
-				'behandelte_flaeche_ha' => null !== $e->treated_area_ha ? (float) $e->treated_area_ha : '',
-				'gesamtmenge'           => null !== $e->total_amount ? (float) $e->total_amount : '',
-				'wartefrist_tage'       => null !== $e->waiting_days ? (int) $e->waiting_days : '',
-				'grund'                 => $e->reason,
-				'anwender'              => $e->operator ?: $e->user_name,
-				'witterung'             => $e->weather,
-				'geraet'                => (string) $e->device_name,
-				'geraet_verbunden'      => (string) $e->device2_name,
-				'betriebsstunden'       => null !== $e->hours ? (float) $e->hours : '',
-				'bemerkung'             => $e->notes,
-				'erfasst_am'            => $e->created_at,
-				'erfasst_von'           => $e->creator_name ?: $e->user_name,
-				'storniert_am'          => (string) $e->voided_at,
-				'storniert_von'         => $e->voided_by,
-			);
+			$out[] = self::export_row( $e );
 		}
 		nocache_headers();
 		$name = 'agridoc-aufzeichnungen-' . gmdate( 'Y-m-d' );

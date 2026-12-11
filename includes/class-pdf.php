@@ -10,8 +10,8 @@ class Feldbuch_PDF extends FPDF {
 
 	public $farm_title = '';
 	public $range      = '';
-	private $widths    = array( 20, 38, 22, 24, 52, 24, 20, 24, 36, 17 );
-	private $heads     = array( 'Datum', 'Fläche', 'Kultur', 'Tätigkeit', 'Mittel / Produkt (Zul.-Nr.)', 'Menge', 'Fläche ha', 'Gesamt', 'Grund / Bemerkung', 'Anwender' );
+	private $widths    = array( 26, 34, 34, 20, 22, 44, 20, 16, 18, 27, 16 );
+	private $heads     = array( 'Durchgeführt', 'Erfasst', 'Fläche', 'Kultur', 'Tätigkeit', 'Mittel / Produkt (Zul.-Nr.)', 'Menge', 'Fläche ha', 'Gesamt', 'Grund / Bemerkung', 'Anwender' );
 
 	public static function txt( $s ) {
 		$s = (string) $s;
@@ -67,9 +67,6 @@ class Feldbuch_PDF extends FPDF {
 			if ( $e->bbch ) {
 				$extra[] = 'BBCH ' . $e->bbch;
 			}
-			if ( $e->entry_time ) {
-				$extra[] = $e->entry_time . ' Uhr';
-			}
 			if ( $e->app_type ) {
 				$extra[] = ucfirst( $e->app_type );
 			}
@@ -88,10 +85,14 @@ class Feldbuch_PDF extends FPDF {
 			if ( ! empty( $e->field_parcels ) ) {
 				$flabel .= ' ' . implode( ', ', array_map( function ( $x ) { return 'KG ' . $x['kg'] . ' Gst ' . $x['gnr']; }, $e->field_parcels ) );
 			}
+			$recv_by = $e->creator_name ?: $e->user_name;
+			$late    = Feldbuch_Entry_Time::late_note( $e );
+			$recv    = trim( Feldbuch_Entry_Time::received_display( $e ) . ( $recv_by ? "\n" . $recv_by : '' ) . ( $late ? "\n" . $late : '' ) );
 			$pdf->SetTextColor( $e->voided_at ? 128 : 0 );
 			$pdf->Row(
 				array(
-					date_i18n( 'd.m.Y', strtotime( $e->entry_date ) ),
+					Feldbuch_Entry_Time::performed_display( $e ),
+					$recv,
 					$flabel,
 					$e->crop,
 					self::type_label( $e->type ),
@@ -108,6 +109,7 @@ class Feldbuch_PDF extends FPDF {
 		$pdf->Ln( 4 );
 		$pdf->SetFont( 'Arial', 'I', 7 );
 		$pdf->Cell( 0, 4, self::txt( 'Stornierte und berichtigte Einträge sind grau markiert; sie bleiben als Nachweis erhalten und werden nie gelöscht.' ), 0, 1 );
+		$pdf->Cell( 0, 4, self::txt( 'Zeitzone: ' . Feldbuch_Entry_Time::timezone_label() . '. „Erfasst“ ist der serverseitige Zeitpunkt; bei alten Einträgen ohne eindeutige Zeit ist die damalige Ortszeit angegeben.' ), 0, 1 );
 		$pdf->Cell( 0, 4, self::txt( 'Erstellt am ' . date_i18n( 'd.m.Y H:i' ) . ' mit agridoc. Die Angaben beruhen auf den Eingaben des Betriebs.' ), 0, 1 );
 
 		nocache_headers();

@@ -115,7 +115,24 @@
 
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 	function $(sel, el) { return (el || root).querySelector(sel); }
-	function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+	function siteParts(opts) {
+                try {
+                        var o = {}, parts = new Intl.DateTimeFormat('en-GB', opts).formatToParts(new Date());
+                        parts.forEach(function (p) { o[p.type] = p.value; });
+                        return o;
+                } catch (e) { return null; }
+        }
+        function today() {
+                var p = siteParts({ timeZone: C.timeZone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' });
+                if (p && p.year) return p.year + '-' + p.month + '-' + p.day;
+                if (C.today) return C.today;
+                var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+        }
+        function nowTime() {
+                var p = siteParts({ timeZone: C.timeZone || undefined, hour: '2-digit', minute: '2-digit', hour12: false });
+                if (p && p.hour) return (p.hour === '24' ? '00' : p.hour) + ':' + p.minute;
+                return C.nowTime || '';
+        }
 	function fmtDate(s) { var p = s.split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
 	function fmtNum(n, d) { return n == null || n === '' ? '' : Number(n).toLocaleString('de-AT', { maximumFractionDigits: d == null ? 3 : d }); }
 	function userMenu() {
@@ -527,13 +544,13 @@
 		var w = canWrite();
 		state.corr = null;
 		var form = w ? '<details class="fb-acc" id="e-new"' + (state.entries.length ? '' : ' open') + '><summary>+ Neuer Eintrag</summary><div id="e-corr" class="fb-msg" style="display:none;grid-column:1/-1;margin-top:14px"></div><div class="fb-accbody fb-eform">' +
-			'<div class="fb-ecol"><div class="fb-grid2"><div><label>Tätigkeit</label><select id="e-type">' + opt(TYPES) + '</select></div><div><label>Datum</label><input type="date" id="e-date" value="' + today() + '"></div></div>' +
+			'<div class="fb-ecol"><div class="fb-grid3"><div><label>Tätigkeit</label><select id="e-type">' + opt(TYPES) + '</select></div><div><label>Durchgeführt am</label><input type="date" id="e-date" value="' + today() + '"></div><div><label>Uhrzeit (optional)</label><input type="time" id="e-time"></div></div>' +
 			'<label>Flächen</label><div class="fb-checks">' + (state.fields.map(function (f) { return '<label><input type="checkbox" class="e-f" value="' + f.id + '"' + (state.fields.length === 1 ? ' checked' : '') + '> ' + esc(f.name) + ' (' + fmtNum(f.area_ha, 2) + ' ha)</label>'; }).join('') || '<small>Zuerst Flächen anlegen.</small>') + '</div>' +
 			'</div><div class="fb-ecol"><div id="e-ps"><div id="e-assist" class="fb-assist"></div><label id="e-prodlbl">Mittel / Produkt</label><input id="e-product" list="e-prodlist"><datalist id="e-prodlist">' + knownProducts() + '</datalist>' +
 			'<div id="e-pshint" class="fb-ahint"></div><div class="fb-grid2" id="e-psx"><div><label id="e-reglbl">Zulassungsnr. *</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div>' +
 			'<div id="e-psx2"><div class="fb-grid2"><div><label>EPPO-Code der Kultur *</label><input id="e-eppo" maxlength="10" style="text-transform:uppercase"></div><div><label>Art der Anwendung</label><select id="e-apptype">' + opt(APPTYPES) + '</select></div></div>' +
-			'<div class="fb-grid2"><div><label>BBCH-Stadium</label><input id="e-bbch" inputmode="numeric" maxlength="3"></div><div><label>Uhrzeit</label><input type="time" id="e-time"></div></div>' +
-			'<div class="fb-ahint">Pflicht seit 1.1.2026: Zulassungsnummer und EPPO-Code. BBCH-Stadium und Uhrzeit nur, wenn das Mittel dafür Einschränkungen hat (z. B. Bienenschutz). Der EPPO-Code wird aus der Kultur vorgeschlagen, bitte prüfen (<a href="https://gd.eppo.int" target="_blank" rel="noopener">gd.eppo.int</a>). Die Lage der Fläche wird automatisch gespeichert.</div></div></div>' +
+			'<div class="fb-grid2"><div><label>BBCH-Stadium</label><input id="e-bbch" inputmode="numeric" maxlength="3"></div></div>' +
+			'<div class="fb-ahint">Pflicht seit 1.1.2026: Zulassungsnummer und EPPO-Code. BBCH-Stadium nur, wenn das Mittel dafür Einschränkungen hat (z. B. Bienenschutz). Die Uhrzeit der Maßnahme ist bei allen Tätigkeiten optional. Der EPPO-Code wird aus der Kultur vorgeschlagen, bitte prüfen (<a href="https://gd.eppo.int" target="_blank" rel="noopener">gd.eppo.int</a>). Die Lage der Fläche wird automatisch gespeichert.</div></div></div>' +
 			'<div class="fb-grid2 fb-mid"><div id="e-amtbox"><label>Menge</label><input id="e-amt" inputmode="decimal"><label>Einheit</label><select id="e-unit"></select></div>' +
 			'<div id="e-devbox"><label>Gerät (optional)</label><select id="e-dev"><option value="">kein Gerät</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + '<option value="__new">Neues Gerät anlegen …</option></select>' +
 			'<div id="e-dev2box" style="display:none"><label>Verbunden mit (z. B. Traktor)</label><select id="e-dev2"></select></div>' +
@@ -569,6 +586,11 @@
 			box.style.display = state.devices.length > 1 ? '' : 'none';
 		};
 		typ.onchange();
+		var tEl = $('#e-time');
+		if (tEl) {
+			tEl.oninput = function () { tEl.dataset.auto = ''; };
+			if (!state.corr && $('#e-date').value === today() && !tEl.value) { tEl.value = nowTime(); tEl.dataset.auto = '1'; }
+		}
 		var sug = function () {
 			var ids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; }), c = $('#e-crop'), y = +($('#e-date').value || '').slice(0, 4);
 			var pc = ids.length === 1 ? planCrop(ids[0], y) : '';
@@ -591,7 +613,11 @@
 		};
 		$('#e-crop').oninput = eppoSuggest;
 		root.querySelectorAll('.e-f').forEach(function (b) { b.onchange = sug; });
-		$('#e-date').onchange = sug;
+		$('#e-date').onchange = function () {
+			var t = $('#e-time');
+			if (t && t.dataset.auto === '1' && $('#e-date').value < today()) { t.value = ''; t.dataset.auto = ''; }
+			sug();
+		};
 		sug();
 		$('#e-save').onclick = saveEntry;
 	}
@@ -602,7 +628,7 @@
 		var crops = {}; state.entries.forEach(function (e) { if (e.crop) crops[e.crop] = 1; });
 		var sel = function (id, items) { return '<select id="' + id + '"><option value="">alle</option>' + items + '</select>'; };
 		var th = function (key, label) { var on = EF.sort === key; return '<th class="fb-sort' + (on ? ' on' : '') + '"><button type="button" data-sort="' + key + '" title="Sortieren">' + label + (on ? (EF.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</button></th>'; };
-		return '<tr>' + th('date', 'Datum') + th('field', 'Fläche') + th('type', 'Tätigkeit') + th('product', 'Mittel / Menge') + '<th></th></tr>' +
+		return '<tr>' + th('date', 'Durchgeführt') + th('field', 'Fläche') + th('type', 'Tätigkeit') + th('product', 'Mittel / Menge') + '<th></th></tr>' +
 			'<tr class="fb-filters"><th><input type="date" id="ef-from" title="Von"><input type="date" id="ef-to" title="Bis"><div class="fb-quick"><button type="button" data-q="year">Jahr</button><button type="button" data-q="30">30 Tage</button></div></th>' +
 			'<th>' + sel('ef-field', state.fields.map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join('')) + '</th>' +
 			'<th>' + sel('ef-type', Object.keys(TYPES).map(function (k) { return '<option value="' + k + '">' + esc(TYPES[k]) + '</option>'; }).join('')) + '</th>' +
@@ -622,7 +648,7 @@
 			if (q && [e.product, e.reg_nr, e.notes, e.reason, e.crop].join(' ').toLowerCase().indexOf(q) < 0) return false;
 			return true;
 		});
-		var key = { date: function (e) { return e.entry_date + ' ' + String(e.created_at || ''); }, field: function (e) { return (e.field_name || '').toLowerCase(); }, type: function (e) { return (TYPES[e.type] || e.type).toLowerCase(); }, product: function (e) { return (e.product || '').toLowerCase(); } }[EF.sort] || function (e) { return e.entry_date; };
+		var key = { date: function (e) { return e.entry_date + ' ' + String(e.entry_time || ''); }, field: function (e) { return (e.field_name || '').toLowerCase(); }, type: function (e) { return (TYPES[e.type] || e.type).toLowerCase(); }, product: function (e) { return (e.product || '').toLowerCase(); } }[EF.sort] || function (e) { return e.entry_date; };
 		var m = EF.dir === 'asc' ? 1 : -1;
 		return r.sort(function (a, b) { var x = key(a), y = key(b); return x < y ? -m : x > y ? m : 0; });
 	}
@@ -665,7 +691,6 @@
 			var voided = !!e.voided_at, meta = [];
 			if (e.eppo_code) meta.push('EPPO ' + e.eppo_code);
 			if (e.bbch) meta.push('BBCH ' + e.bbch);
-			if (e.entry_time) meta.push(e.entry_time + ' Uhr');
 			if (e.app_type) meta.push(APPTYPES[e.app_type] || e.app_type);
 			var state_ = '';
 			if (voided) {
@@ -677,7 +702,11 @@
 			if (w && !e.superseded_by) b += '<button class="fb-btn sec e-corr" ' + btn + ' data-id="' + e.id + '">' + (voided ? 'Berichtigung hinzufügen' : 'Berichtigen') + '</button>';
 			if (own && !voided) b += '<button class="fb-btn del e-void" ' + btn + ' data-id="' + e.id + '">Löschen</button>';
 			if (own && voided && !e.superseded_by) b += '<button class="fb-btn sec e-unvoid" ' + btn + ' data-id="' + e.id + '">Entlöschen</button>';
-			return '<tr' + (voided ? ' class="fb-void"' : '') + '><td>' + fmtDate(e.entry_date) + (e.created_at ? '<br><small>' + esc(String(e.created_at).slice(11, 16)) + ' Uhr</small>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + state_ + '</td><td>' + esc(e.product) + (e.reg_nr ? ' <small>(' + esc(e.reg_nr) + ')</small>' : '') + (meta.length ? '<br><small>' + esc(meta.join(' · ')) + '</small>' : '') + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.device2_name ? ' + ' + esc(e.device2_name) : '') + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + b + '</td></tr>';
+			var recv = e.received_display || (e.created_at ? String(e.created_at).slice(0, 16) : '');
+			var recvBy = e.creator_name || e.user_name || '';
+			var recvTitle = 'Erfasst am/um (ISO): ' + (e.received_at || 'nicht eindeutig') + (C.timeZone ? ' · Zeitzone ' + C.timeZone : '');
+			var recvLine = /^nicht erfasst/.test(recv) ? recv : 'erfasst ' + recv;
+			return '<tr' + (voided ? ' class="fb-void"' : '') + '><td>' + fmtDate(e.entry_date) + (e.entry_time ? '<br><small>' + esc(e.entry_time) + ' Uhr</small>' : '') + '<br><small title="' + esc(recvTitle) + '">' + esc(recvLine) + (recvBy ? ' · ' + esc(recvBy) : '') + '</small>' + (e.nachtraeglich ? '<br><span title="' + esc(e.late_note || '') + '">' + chip('nachträglich erfasst', 'warn') + '</span>' : '') + '</td><td>' + esc(e.field_name) + '</td><td>' + esc(TYPES[e.type] || e.type) + state_ + '</td><td>' + esc(e.product) + (e.reg_nr ? ' <small>(' + esc(e.reg_nr) + ')</small>' : '') + (meta.length ? '<br><small>' + esc(meta.join(' · ')) + '</small>' : '') + (e.device_name ? '<br><small>Gerät: ' + esc(e.device_name) + (e.device2_name ? ' + ' + esc(e.device2_name) : '') + (e.hours ? ' · ' + fmtNum(e.hours, 2) + ' h' : '') + '</small>' : '') + (e.amount_per_ha ? '<br><small>' + fmtNum(e.amount_per_ha) + ' ' + esc(e.unit) + ' · gesamt ' + fmtNum(e.total_amount) + '</small>' : '') + (e.reason ? '<br><small>' + esc(e.reason) + '</small>' : '') + '</td><td>' + b + '</td></tr>';
 		}).join('') || '<tr><td colspan="5">' + (state.entries.length ? 'Keine Einträge für diese Filter.' : 'Noch keine Einträge.') + '</td></tr>';
 		var c = $('#ef-count'); if (c) c.textContent = '· ' + list.length + (list.length === state.entries.length ? '' : ' von ' + state.entries.length) + ' Einträge';
 		var find = function (b) { return state.entries.filter(function (x) { return String(x.id) === b.dataset.id; })[0]; };
@@ -697,7 +726,7 @@
 		set('e-product', e.product); set('e-reg', e.reg_nr); set('e-wait', e.waiting_days);
 		if ($('#e-amtbox').style.display !== 'none') { set('e-amt', e.amount_per_ha); if (e.unit) set('e-unit', e.unit); }
 		set('e-crop', e.crop); set('e-reason', e.reason); set('e-op', e.operator); set('e-wx', e.weather); set('e-notes', e.notes); set('e-hours', e.hours);
-		set('e-eppo', e.eppo_code); set('e-bbch', e.bbch); set('e-time', e.entry_time); if (e.app_type) set('e-apptype', e.app_type);
+		set('e-eppo', e.eppo_code); set('e-bbch', e.bbch); set('e-time', e.entry_time); var te = $('#e-time'); if (te) te.dataset.auto = ''; if (e.app_type) set('e-apptype', e.app_type);
 		if (e.device_id) { set('e-dev', String(e.device_id)); $('#e-dev').onchange(); if (e.device2_id) set('e-dev2', String(e.device2_id)); }
 		state.corr = e;
 		var bn = $('#e-corr');
@@ -865,9 +894,9 @@
 	}
 	function saveEntry() {
 		var ids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; });
-		var body = { type: $('#e-type').value, entry_date: $('#e-date').value, field_ids: ids, product: $('#e-product').value, reg_nr: $('#e-reg').value, waiting_days: $('#e-wait').value, unit: $('#e-amtbox').style.display === 'none' ? '' : $('#e-unit').value, amount_per_ha: $('#e-amtbox').style.display === 'none' ? '' : $('#e-amt').value, crop: $('#e-crop').value, reason: $('#e-reason').value, operator: $('#e-op').value, weather: $('#e-wx').value, notes: $('#e-notes').value };
+		var body = { type: $('#e-type').value, entry_date: $('#e-date').value, entry_time: $('#e-time') ? $('#e-time').value : '', field_ids: ids, product: $('#e-product').value, reg_nr: $('#e-reg').value, waiting_days: $('#e-wait').value, unit: $('#e-amtbox').style.display === 'none' ? '' : $('#e-unit').value, amount_per_ha: $('#e-amtbox').style.display === 'none' ? '' : $('#e-amt').value, crop: $('#e-crop').value, reason: $('#e-reason').value, operator: $('#e-op').value, weather: $('#e-wx').value, notes: $('#e-notes').value };
 		if (!body.crop) delete body.crop;
-		if ($('#e-psx2').style.display !== 'none') { body.eppo_code = $('#e-eppo').value; body.bbch = $('#e-bbch').value; body.entry_time = $('#e-time').value; body.app_type = $('#e-apptype').value; }
+		if ($('#e-psx2').style.display !== 'none') { body.eppo_code = $('#e-eppo').value; body.bbch = $('#e-bbch').value; body.app_type = $('#e-apptype').value; }
 		if (state.corr) body.corrects_id = state.corr.id;
 		var dv = $('#e-dev').value;
 		if (dv === '__new') { body.device_name = $('#e-devname').value; body.device_kind = $('#e-devkind').value; } else if (dv) { body.device_id = +dv; if ($('#e-dev2')) body.device2_id = +($('#e-dev2').value || 0); }

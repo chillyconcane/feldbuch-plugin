@@ -59,6 +59,8 @@ class Feldbuch_Admin {
 			update_option( 'feldbuch_allow_signup', empty( $_POST['allow_signup'] ) ? 0 : 1 );
 			update_option( 'feldbuch_url_imprint', esc_url_raw( wp_unslash( $_POST['url_imprint'] ?? '' ) ) );
 			update_option( 'feldbuch_url_privacy', esc_url_raw( wp_unslash( $_POST['url_privacy'] ?? '' ) ) );
+			$late = isset( $_POST['late_days'] ) && '' !== $_POST['late_days'] ? (int) $_POST['late_days'] : 3;
+			update_option( 'feldbuch_late_days', max( 0, min( 365, $late ) ) );
 			$name = sanitize_text_field( wp_unslash( $_POST['farm_name'] ?? '' ) );
 			if ( '' !== $name ) {
 				$email = sanitize_email( wp_unslash( $_POST['owner_email'] ?? '' ) );
@@ -89,6 +91,8 @@ class Feldbuch_Admin {
 			<p>Installations-ID: <code><?php echo esc_html( Feldbuch_Identity::install_id() ); ?></code></p>
 			<?php $us = get_option( 'feldbuch_update_status' ); ?>
 			<p>Version <code><?php echo esc_html( FELDBUCH_VERSION ); ?></code> · Update-Prüfung: <?php echo is_array( $us ) ? esc_html( date_i18n( 'd.m.Y H:i', (int) $us['time'] ) . ' – ' . ( $us['ok'] ? 'neueste Version ' . $us['version'] : 'fehlgeschlagen (' . trim( (string) $us['note'], ' |' ) . ')' ) ) : 'noch nicht erfolgt'; ?></p>
+			<?php $mrep = Feldbuch_Entry_Time::migration_report(); ?>
+			<?php if ( $mrep ) : ?><p><small><?php echo esc_html( $mrep ); ?></small></p><?php endif; ?>
 			<p>Füge <code>[feldbuch]</code> auf einer Seite ein. Die Seite ist nur für angemeldete Benutzer nutzbar.</p>
 			<form method="post">
 				<?php wp_nonce_field( 'feldbuch_admin' ); ?>
@@ -102,6 +106,11 @@ class Feldbuch_Admin {
 				<h2>Community-Betrieb</h2>
 				<label><input type="checkbox" name="allow_signup" value="1" <?php checked( get_option( 'feldbuch_allow_signup', 0 ) ); ?>>
 					Angemeldete Benutzer dürfen selbst einen Betrieb anlegen (zentrale Installation für viele kleine Betriebe)</label>
+				<h2>Zeitangaben</h2>
+				<table class="form-table">
+					<tr><th>Hinweis nach … Tagen</th><td><input name="late_days" type="number" min="0" max="365" step="1" class="small-text" value="<?php echo esc_attr( Feldbuch_Entry_Time::late_days() ); ?>">
+						<p class="description">Einträge, die mehr als so viele Kalendertage nach der Durchführung erfasst werden, werden als „nachträglich erfasst“ gekennzeichnet. 0 = schon ab dem nächsten Tag. Gilt für App, PDF und Export.</p></td></tr>
+				</table>
 				<h2>Impressum und Datenschutz</h2>
 				<p>Die Links erscheinen unten in der App. Wer die Anwendung für andere Betriebe anbietet (Community), braucht ein Impressum und eine Datenschutzerklärung. Die App überträgt die IP-Adresse der Nutzer an Kartenanbieter (Esri, basemap.at, OpenStreetMap) und bei der Ortssuche den Suchtext an Nominatim. Das gehört in die Datenschutzerklärung. Kein Rechtstext, bitte im Zweifel rechtlich prüfen lassen.</p>
 				<table class="form-table">
