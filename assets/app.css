@@ -24,7 +24,7 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-tabs button:hover{background:var(--g3)}
 .fb-tabs button.on{background:linear-gradient(135deg,var(--g2),var(--g1));color:#fff;box-shadow:0 4px 10px rgba(47,93,58,.3)}
 .fb-tabs button.on svg{opacity:1}
-@media(max-width:760px){.fb-shell{flex-direction:column;gap:12px;align-items:stretch}.fb-tabs{flex-direction:row;flex:none;width:100%;position:static;overflow-x:auto;padding:6px}.fb-tabs button{padding:10px 12px;white-space:nowrap;flex:1 0 auto;justify-content:center}.fb-tabs button span{display:none}.fb-tabs button.on span{display:inline}}
+@media(max-width:760px){.fb-shell{flex-direction:column;gap:12px;align-items:stretch}.fb-tabs{flex-direction:row;flex-wrap:wrap;flex:none;width:100%;position:static;overflow:visible;padding:6px;gap:4px}.fb-tabs button{flex:1 1 calc(33.333% - 4px);min-width:0;padding:10px 8px;white-space:normal;flex-direction:column;gap:4px;justify-content:center;text-align:center;font-size:.85rem;line-height:1.2}.fb-tabs button span{display:inline}.fb-tabs button svg{width:22px;height:22px;flex:0 0 22px}}
 
 /* Karten, Layout */
 .fb-row{display:flex;gap:18px;flex-wrap:wrap}
@@ -72,6 +72,7 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-acc[open]>summary::after{transform:rotate(-135deg)}
 .fb-acc[open]>summary{border-bottom:1px solid var(--line);background:var(--g3)}
 .fb-accbody{padding:6px 18px 18px;max-width:760px}
+.fb-newfield .fb-accbody{max-width:none}
 .fb-accbody.fb-eform{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 32px;align-items:start}
 .fb-eform .fb-efull{grid-column:1/-1}
 @media(max-width:900px){.fb-accbody.fb-eform{display:block}}
