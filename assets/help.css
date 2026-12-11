@@ -1,0 +1,41 @@
+/* agridoc – lokale Kurzhilfe (0.16.0), auch als eigenständige Offline-Seite. */
+body.fb-help-page{margin:0;padding:0;background:#f6f1e7;color:#1f2a22;font:18px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.fb-help-standalone{max-width:980px;margin:0 auto;padding:24px 16px 48px}
+.fb-help{max-width:980px;margin:0 auto;color:var(--ink,#1f2a22)}
+.fb-help-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 12px}
+.fb-help-title{font-size:clamp(1.6rem,4vw,2.1rem);line-height:1.15;margin:0;color:var(--g1,#2f5d3a)}
+.fb-help-intro{font-size:1.05rem;margin:0 0 18px;color:var(--mut,#4a5a4f)}
+.fb-help-back{margin:0!important;min-height:48px}
+.fb-help-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:0 0 20px}
+.fb-help-step{background:var(--card,#fff);border:1px solid var(--line,#e6e0d2);border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(60,50,20,.06)}
+.fb-help-img{display:block;width:100%;height:auto;border-radius:10px;background:#f6f1e7}
+.fb-help-step h2{font-size:1.2rem;margin:12px 0 6px;color:var(--g1,#2f5d3a)}
+.fb-help-step p{margin:0;color:var(--ink,#1f2a22)}
+.fb-help-note{background:var(--g3,#e8efe1);border:1px solid var(--line,#e6e0d2);border-radius:12px;padding:12px 14px;font-weight:600;margin:0 0 16px}
+.fb-help-more{background:var(--card,#fff);border:1px solid var(--line,#e6e0d2);border-radius:12px;padding:12px 16px;margin:0 0 16px}
+.fb-help-more summary{cursor:pointer;font-weight:700;color:var(--g1,#2f5d3a);min-height:44px;display:flex;align-items:center}
+.fb-help-more-body p{margin:8px 0}
+.fb-help-links{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
+.fb-help-links .fb-btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none;margin:0;min-height:48px;padding:10px 16px;border-radius:10px;background:var(--g3,#e8efe1);color:var(--g1,#2f5d3a);font-weight:600}
+.fb-help-links small{font-weight:400;color:var(--mut,#4a5a4f)}
+.fb-help-support{background:var(--card,#fff);border:1px solid var(--line,#e6e0d2);border-radius:14px;padding:16px;margin:0 0 16px}
+.fb-help-support h2{font-size:1.2rem;margin:0 0 8px;color:var(--g1,#2f5d3a)}
+.fb-help-support p{margin:0 0 10px;color:var(--mut,#4a5a4f)}
+.fb-help-check{display:flex;align-items:center;gap:10px;margin:8px 0 10px;font-weight:600;min-height:44px}
+.fb-help-check input{width:22px;height:22px}
+.fb-help-support-text{width:100%;box-sizing:border-box;font:15px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:10px;border:1px solid var(--line,#e6e0d2);border-radius:10px;background:var(--inp,#fcfbf7);color:var(--ink,#1f2a22);resize:vertical}
+.fb-help-status{min-height:1.4em;margin:6px 0 0;font-weight:600;color:var(--g1,#2f5d3a)}
+.fb-help-offline{font-size:.95rem;color:var(--mut,#4a5a4f);margin:0}
+.fb-help-noscript{max-width:980px;margin:0 auto;padding:24px 16px}
+.fb-app[data-fb-mode="einfach"] .fb-help{font-size:20px}
+.fb-app[data-fb-mode="einfach"] .fb-help-step{padding:18px}
+.fb-app[data-fb-mode="einfach"] .fb-help-step h2{font-size:1.35rem}
+.fb-app[data-fb-mode="einfach"] .fb-help-step p{font-size:1.05rem}
+.fb-app[data-fb-mode="einfach"] .fb-help-links .fb-btn,.fb-app[data-fb-mode="einfach"] .fb-help-more summary{min-height:72px;font-size:1.05rem}
+.fb-app[data-fb-mode="einfach"] .fb-help-check{min-height:72px}
+.fb-app[data-fb-mode="einfach"] .fb-help-support-text{font-size:1rem;min-height:180px}
+@media(max-width:600px){
+        body.fb-help-page{font-size:17px}
+        .fb-help-standalone{padding:16px 12px 36px}
+        .fb-help-steps{grid-template-columns:1fr}
+}

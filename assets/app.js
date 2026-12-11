@@ -139,32 +139,67 @@
 		if (!C.loggedIn) return '';
 		return '<details class="fb-user"><summary>Konto</summary><div class="fb-user-menu">' +
 			(C.isAdmin ? '<a href="' + esc(C.adminUrl) + '">WordPress-Verwaltung</a>' : '') +
-			'<a href="' + esc(C.logoutUrl) + '">Abmelden</a></div></details>';
+			'<a href="#" id="u-mode">Meine Darstellung</a>' +
+                        '<a href="#hilfe" id="u-help">Hilfe</a>' +
+                        '<a href="' + esc(C.logoutUrl) + '" id="u-logout">Abmelden</a></div></details>';
 	}
 
 	/* Zugangs-Token dieses Geräts (installierte App, Handy/Tablet/PC verbinden). */
 	function getTok() { try { return localStorage.getItem('fb_token') || ''; } catch (e) { return ''; } }
 	function setTok(t) { try { if (t) localStorage.setItem('fb_token', t); else localStorage.removeItem('fb_token'); } catch (e) {} }
 	function api(path, opts) {
-		opts = opts || {};
-		var tok = getTok();
-		var o = { method: opts.method || 'GET', headers: { 'X-WP-Nonce': C.nonce || '' }, credentials: 'same-origin' };
-		if (tok) o.headers['X-Feldbuch-Token'] = tok;
-		if (opts.body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(opts.body); }
-		return fetch(C.rest + path, o).then(function (r) {
-			return r.json().then(function (j) {
-				if (r.status === 401 && tok && !opts.noRetry) { /* Token widerrufen oder abgelaufen */
-					setTok('');
-					if (C.loggedIn) return api(path, opts);
-					needSetup();
-					throw new Error('Dieses Gerät ist nicht mehr verbunden.');
-				}
-				if (!r.ok) throw new Error(j && j.message ? j.message : 'Fehler ' + r.status);
-				return j;
-			});
-		});
-	}
-	function needSetup() {
+                opts = opts || {};
+                var tok = getTok();
+                var o = { method: opts.method || 'GET', headers: { 'X-WP-Nonce': C.nonce || '' }, credentials: 'same-origin' };
+                if (tok) o.headers['X-Feldbuch-Token'] = tok;
+                if (opts.body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(opts.body); }
+                var write = o.method !== 'GET' && o.method !== 'HEAD';
+                var ctrl = null, timer = null, timedOut = false, aborted = false;
+                if (window.AbortController) {
+                        ctrl = new AbortController();
+                        o.signal = ctrl.signal;
+                        timer = setTimeout(function () { timedOut = true; ctrl.abort(); }, 60000);
+                }
+                var busyOpts = opts.busy || {};
+                if ( ctrl && ! busyOpts.onCancel ) { busyOpts.onCancel = function () { aborted = true; ctrl.abort(); }; }
+                var handle = (!opts.noBusy && window.FeldbuchBusy) ? window.FeldbuchBusy.begin(busyOpts) : { end: function () {} };
+                function finish() {
+                        if (timer) { clearTimeout(timer); timer = null; }
+                        handle.end();
+                }
+                function fail(e) {
+                        if (aborted) {
+                                var aerr = new Error(write ? 'Abgebrochen. Bitte Einträge prüfen.' : 'Abgebrochen.');
+                                aerr.cancelled = true;
+                                throw aerr;
+                        }
+                        if (timedOut || (e && e.name === 'AbortError')) {
+                                var err = new Error(write ? 'Speicherstand unklar. Bitte Einträge neu laden.' : 'Das dauert zu lange. Bitte noch einmal versuchen.');
+                                err.uncertain = write;
+                                throw err;
+                        }
+                        throw e;
+                }
+                var p;
+                try {
+                        p = fetch(C.rest + path, o).then(function (r) {
+                        if (r.status === 204) { return {}; }
+                        return r.json().catch(function () { return null; }).then(function (j) {
+                                if (r.status === 401 && tok && !opts.noRetry) { /* Token widerrufen oder abgelaufen */
+                                        setTok('');
+                                        if (C.loggedIn) return api(path, opts);
+                                        needSetup();
+                                        throw new Error('Dieses Gerät ist nicht mehr verbunden.');
+                                }
+                                if (!r.ok) throw new Error(j && j.message ? j.message : 'Fehler ' + r.status);
+                                if (null === j) throw new Error('Unerwartete Antwort vom Server.');
+                                return j;
+                        });
+                });
+                } catch (e) { finish(); throw e; }
+                return p.then(function (v) { finish(); return v; }, function (e) { finish(); return fail(e); });
+        }
+        function needSetup() {
 		if (!window.FeldbuchSetup) return;
 		window.FeldbuchSetup.run(root, C, function () { root.innerHTML = '<p>agridoc wird geladen …</p>'; start(); });
 	}
@@ -181,7 +216,28 @@
 			if (f.length) { state.farm = pick || f[0]; load(); } else renderNoFarm();
 		}).catch(function (e) { root.innerHTML = '<p>' + esc(e.message) + '</p>'; });
 	}
-	if (window.FeldbuchPrefs) window.FeldbuchPrefs.init(C);
+	if (window.FeldbuchPrefs) {
+		window.FeldbuchPrefs.init(C);
+		if (window.FeldbuchPrefs.isSimple()) { state.tab = 'start'; }
+	}
+	if (window.FeldbuchSimple) { window.FeldbuchSimple.init(root); }
+	state.wantHelp = location.hash === '#hilfe';
+	document.addEventListener('keydown', function (e) {
+		if (e.key !== 'Escape') { return; }
+		var m = document.getElementById('fb-more');
+		if (m && !m.hidden) {
+			m.hidden = true;
+			var b = document.getElementById('fb-more-btn');
+			if (b) { b.setAttribute('aria-expanded', 'false'); }
+		}
+		var d = document.querySelector('.fb-user[open]');
+		if (d) { d.open = false; }
+	});
+	window.addEventListener('hashchange', function () {
+		if (location.hash === '#hilfe') { openHelp(); return; }
+		var v = document.getElementById('fb-help-view');
+		if (v) { var b = v.querySelector('.fb-help-back'); if (b) { b.click(); } }
+	});
 	if (C.join) renderJoin();
 	else if (C.pwa && !getTok()) needSetup();
 	else start();
@@ -240,28 +296,147 @@
 	function canWrite() { return state.farm.role !== 'viewer'; }
 
 	function render() {
-		if (map) { map.remove(); map = null; }
-		var farmSel = state.farms.length > 1 ? '<select id="fb-farm">' + state.farms.map(function (f) { return '<option value="' + f.id + '"' + (f.id === state.farm.id ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join('') + '</select>' : '<strong>' + esc(state.farm.name) + '</strong>';
-		var ICO = {
-			flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
-			eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
-			geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>',
-			stickstoff: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>',
-			export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
-			planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-			ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
-			betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'
-		};
-		function svg(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICO[k] + '</svg>'; }
-		root.innerHTML = '<div class="fb-head"><div class="fb-logo"><img src="' + esc(FELDBUCH.icon || '') + '" alt="agridoc"></div><div><small>agridoc</small>' + farmSel + '</div>' + userMenu() + '</div><div class="fb-shell"><div class="fb-tabs">' +
-			['eintraege:Einträge', 'planung:Planung', 'flaechen:Flächen', 'ertraege:Erträge', 'stickstoff:Stickstoff', 'geraete:Geräte', 'export:Export', 'betrieb:Betrieb'].map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
-			'</div><div class="fb-main"><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div></div></div>' + legalHtml();
-		root.querySelectorAll('.fb-tabs button').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
-		var fs = $('#fb-farm'); if (fs) fs.onchange = function () { state.farm = state.farms.filter(function (f) { return f.id == fs.value; })[0]; load(); };
-		({ flaechen: viewFields, eintraege: viewEntries, planung: viewPlan, ertraege: viewYields, stickstoff: viewNitrogen, geraete: viewDevices, export: viewExport, betrieb: viewFarm })[state.tab]();
-	}
+                if (map) { map.remove(); map = null; }
+                var farmSel = state.farms.length > 1 ? '<select id="fb-farm">' + state.farms.map(function (f) { return '<option value="' + f.id + '"' + (f.id === state.farm.id ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join('') + '</select>' : '<strong>' + esc(state.farm.name) + '</strong>';
+                var ICO = {
+                        start: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
+                        mehr: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+                        hilfe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.2-1.5 2.5"/><path d="M12 17h.01"/>',
+                        flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+                        eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+                        geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>',
+                        stickstoff: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>',
+                        export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
+                        planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+                        ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+                        betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'
+                };
+                function svg(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (ICO[k] || '') + '</svg>'; }
+                var tabs = [ 'start:Start', 'eintraege:Einträge', 'planung:Planung', 'flaechen:Flächen', 'ertraege:Erträge', 'stickstoff:Stickstoff', 'geraete:Geräte', 'export:Export', 'betrieb:Betrieb' ];
+                var moreTabs = [ [ 'planung', 'Planung' ], [ 'ertraege', 'Erträge' ], [ 'stickstoff', 'Stickstoff' ], [ 'geraete', 'Geräte' ], [ 'export', 'Export' ], [ 'betrieb', 'Betrieb' ] ];
+                var moreOpen = moreTabs.some(function (m) { return m[0] === state.tab; });
+                function bottomBtn(tab, label, icon) {
+                        return '<button type="button" data-t="' + tab + '"' + (state.tab === tab ? ' aria-current="page"' : '') + '>' + svg(icon) + '<span>' + esc(label) + '</span></button>';
+                }
+                var bottom = '<nav class="fb-bottom" aria-label="Bereiche">' +
+                        bottomBtn('start', 'Start', 'start') + bottomBtn('eintraege', 'Einträge', 'eintraege') + bottomBtn('flaechen', 'Flächen', 'flaechen') +
+                        '<button type="button" id="fb-more-btn" aria-expanded="false" aria-controls="fb-more"' + (moreOpen ? ' aria-current="page"' : '') + '>' + svg('mehr') + '<span>Mehr</span></button>' +
+                        '</nav><div id="fb-more" class="fb-more" hidden>' +
+                        moreTabs.map(function (m) { return '<button type="button" data-t="' + m[0] + '"' + (state.tab === m[0] ? ' aria-current="page"' : '') + '>' + svg(m[0]) + '<span>' + esc(m[1]) + '</span></button>'; }).join('') +
+                        '<button type="button" data-help="1">' + svg('hilfe') + '<span>Hilfe</span></button></div>';
+                root.innerHTML = '<div class="fb-head"><div class="fb-logo"><img src="' + esc(FELDBUCH.icon || '') + '" alt="agridoc"></div><div><small>agridoc</small>' + farmSel + '</div>' + userMenu() + '</div><div class="fb-shell"><div class="fb-tabs">' +
+                        tabs.map(function (t) { var p = t.split(':'); return '<button data-t="' + p[0] + '" class="' + (state.tab === p[0] ? 'on' : '') + '">' + svg(p[0]) + '<span>' + p[1] + '</span></button>'; }).join('') +
+                        '</div><div class="fb-main"><div id="fb-msg" class="fb-msg" style="display:none"></div><div id="fb-body"></div></div></div>' + bottom + legalHtml();
+                root.querySelectorAll('.fb-tabs button').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
+                var fs = $('#fb-farm'); if (fs) fs.onchange = function () { state.farm = state.farms.filter(function (f) { return f.id == fs.value; })[0]; load(); };
+                var uh = $('#u-help'); if (uh) { uh.onclick = function (e) { e.preventDefault(); openHelp(); }; }
+                var um = $('#u-mode'); if (um) { um.onclick = function (e) { e.preventDefault(); openPrefs(); }; }
+                var ul = $('#u-logout'); if (ul) { ul.onclick = function () { if (window.FeldbuchPrefs && window.FeldbuchPrefs.clearLocal) { window.FeldbuchPrefs.clearLocal(); } }; }
+                root.querySelectorAll('.fb-bottom [data-t]').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
+                var mb = $('#fb-more-btn'), more = $('#fb-more');
+                function closeMore() {
+                        if (!more) { return; }
+                        more.hidden = true;
+                        if (mb) { mb.setAttribute('aria-expanded', 'false'); }
+                }
+                if (mb && more) {
+                        mb.onclick = function () {
+                                var open = more.hidden;
+                                more.hidden = !open;
+                                mb.setAttribute('aria-expanded', open ? 'true' : 'false');
+                                if (open) { var first = more.querySelector('button'); if (first) { first.focus(); } }
+                        };
+                        more.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { closeMore(); state.tab = b.dataset.t; render(); }; });
+                        var mh = more.querySelector('[data-help]');
+                        if (mh) { mh.onclick = function () { closeMore(); openHelp(); }; }
+                }
+                var views = { start: viewStart, flaechen: viewFields, eintraege: viewEntries, planung: viewPlan, ertraege: viewYields, stickstoff: viewNitrogen, geraete: viewDevices, export: viewExport, betrieb: viewFarm };
+                if (!views[state.tab]) { state.tab = 'eintraege'; }
+                views[state.tab]();
+                if (window.FeldbuchSimple) { window.FeldbuchSimple.enhance(root); }
+                if (window.FeldbuchBusy && window.FeldbuchBusy.attach) { window.FeldbuchBusy.attach(); }
+                if (state.wantHelp) { state.wantHelp = false; setTimeout(openHelp, 0); }
+        }
 
-	/* ---------- Flächen ---------- */
+        /* ---------- Start ---------- */
+        function viewStart() {
+                var tiles = [
+                        [ 'eintraege', 'Einträge', 'Arbeiten und Beobachtungen erfassen.', 'eintraege' ],
+                        [ 'flaechen', 'Flächen', 'Flächen anlegen und auf der Karte sehen.', 'flaechen' ],
+                        [ 'planung', 'Planung', 'Kulturen über die Jahre planen.', 'planung' ],
+                        [ 'ertraege', 'Erträge', 'Ernten und Erträge vergleichen.', 'ertraege' ],
+                        [ 'stickstoff', 'Stickstoff', 'Düngung und Bedarf gegenüberstellen.', 'stickstoff' ],
+                        [ 'geraete', 'Geräte', 'Maschinen, Wartung und Prüfung.', 'geraete' ],
+                        [ 'export', 'Export', 'PDF, CSV und JSON für Kontrollen.', 'export' ],
+                        [ 'betrieb', 'Betrieb', 'Mitglieder, Zugänge und Einstellungen.', 'betrieb' ]
+                ];
+                function icon(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ( { start: '', eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>', planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>', stickstoff: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>', geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>', export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>', hilfe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.2-1.5 2.5"/><path d="M12 17h.01"/>' }[ k ] || '' ) + '</svg>'; }
+                $('#fb-body').innerHTML = '<h2 class="fb-start-title">Willkommen bei ' + esc(state.farm.name) + '</h2><p class="fb-ahint">Wähle einen Bereich. Hilfe ist immer dabei.</p><div class="fb-start">' +
+                        tiles.map(function (t) { return '<button type="button" class="fb-tile" data-t="' + t[0] + '">' + icon(t[3]) + '<strong>' + esc(t[1]) + '</strong><small>' + esc(t[2]) + '</small></button>'; }).join('') +
+                        '<button type="button" class="fb-tile fb-tile-help" data-help="1">' + icon('hilfe') + '<strong>Hilfe</strong><small>So geht’s in drei Schritten – auch ohne Netz.</small></button></div>';
+                root.querySelectorAll('.fb-tile[data-t]').forEach(function (b) { b.onclick = function () { state.tab = b.dataset.t; render(); }; });
+                var h = root.querySelector('.fb-tile[data-help]'); if (h) { h.onclick = openHelp; }
+        }
+
+        /* ---------- Hilfe und Darstellung ---------- */
+        function openHelp() {
+                if (document.getElementById('fb-help-view')) { return; }
+                if (!window.FeldbuchHelp || !window.FeldbuchHelp.render) { return; }
+                var main = $('.fb-main') || root;
+                var body = $('#fb-body');
+                var active = document.activeElement;
+                var view = document.createElement('section');
+                view.id = 'fb-help-view';
+                view.className = 'fb-help-view';
+                view.tabIndex = -1;
+                if (body) { body.style.display = 'none'; }
+                main.appendChild(view);
+                var base = location.pathname + location.search;
+                try { history.replaceState(null, '', base + '#hilfe'); } catch (e) {}
+                var onkey = function (e) { if (e.key === 'Escape') { close(); } };
+                document.addEventListener('keydown', onkey);
+                function close() {
+                        document.removeEventListener('keydown', onkey);
+                        if (view.parentNode) { view.parentNode.removeChild(view); }
+                        if (body) { body.style.display = ''; }
+                        try { history.replaceState(null, '', base); } catch (e) {}
+                        if (active && active.focus) { active.focus(); }
+                }
+                window.FeldbuchHelp.render(view, {
+                        assets: C.assets || '',
+                        version: C.version || '',
+                        themeVersion: C.themeVersion || '',
+                        helpUrl: C.helpUrl || '',
+                        supportUrl: C.supportUrl || '',
+                        role: state.farm ? state.farm.role : '',
+                        mode: window.FeldbuchPrefs && window.FeldbuchPrefs.isSimple && window.FeldbuchPrefs.isSimple() ? 'einfach' : 'normal',
+                        readOnly: !!(state.farm && state.farm.role === 'viewer'),
+                        farmLabel: state.farm ? (state.farm.betriebsnummer || '') : '',
+                        onBack: close
+                });
+        }
+        function openPrefs() {
+                if (document.getElementById('fb-prefs-modal')) { return; }
+                if (!window.FeldbuchPrefs) { return; }
+                var m = document.createElement('div');
+                m.id = 'fb-prefs-modal';
+                m.className = 'fb-modal';
+                m.innerHTML = '<div class="fb-mbox" role="dialog" aria-modal="true" aria-labelledby="fb-prefs-title"><button type="button" class="fb-mclose" aria-label="Schließen">×</button><h2 id="fb-prefs-title" class="fb-mtitle">Meine Darstellung</h2><div id="fb-mode-box"></div><div id="fb-scheme-box"></div></div>';
+                root.appendChild(m);
+                var active = document.activeElement;
+                var close = function () { if (m.parentNode) { m.parentNode.removeChild(m); } document.removeEventListener('keydown', onkey); if (active && active.focus) { active.focus(); } };
+                var onkey = function (e) { if (e.key === 'Escape') { close(); } };
+                document.addEventListener('keydown', onkey);
+                m.onclick = function (e) { if (e.target === m) { close(); } };
+                m.querySelector('.fb-mclose').onclick = close;
+                if (window.FeldbuchPrefs) {
+                        window.FeldbuchPrefs.renderModePicker($('#fb-mode-box'), function (mode) { return api('/me/prefs', { method: 'POST', body: { mode: mode } }); });
+                        window.FeldbuchPrefs.renderPicker($('#fb-scheme-box'), function (key) { return api('/me/prefs', { method: 'POST', body: { scheme: key } }); });
+                }
+                var first = m.querySelector('input'); if (first) { first.focus(); }
+        }
+
+        /* ---------- Flächen ---------- */
 	function viewFields() {
 		var w = canWrite();
 		$('#fb-body').innerHTML = '<div class="fb-col fb-above">' +
@@ -502,11 +677,11 @@
 		var p;
 		if (f) {
 			if (tmpGeo) body.geometry = tmpGeo;
-			p = api('/farms/' + state.farm.id + '/fields/' + f.id, { method: 'POST', body: body });
+			p = api('/farms/' + state.farm.id + '/fields/' + f.id, { method: 'POST', body: body, busy: { button: $('#f-save'), text: 'Speichern …' } });
 		} else {
 			if (tmpGeo) body.geometry = tmpGeo;
 			if (tmpParcels.length) { body.parcels = tmpParcels; if (tmpAllowDup) body.allow_duplicate = 1; }
-			p = api('/farms/' + state.farm.id + '/fields', { method: 'POST', body: body });
+			p = api('/farms/' + state.farm.id + '/fields', { method: 'POST', body: body, busy: { button: $('#f-save'), text: 'Speichern …' } });
 		}
 		p.then(function () { state.sel = null; tmpGeo = null; tmpParcels = []; tmpAllowDup = false; load(); }).catch(function (e) { msg(e.message, true); });
 	}
@@ -517,29 +692,43 @@
 	}
 
 	function importFile(ev) {
-		var file = ev.target.files[0]; if (!file) return;
-		var reader = new FileReader();
-		reader.onload = function () {
-			var p = /\.zip$/i.test(file.name) ? shp(reader.result) : Promise.resolve(JSON.parse(new TextDecoder().decode(reader.result)));
-			p.then(function (gj) {
-				var arr = Array.isArray(gj) ? gj : [gj], feats = [];
-				arr.forEach(function (c) { (c.features || (c.type === 'Feature' ? [c] : [])).forEach(function (f) { feats.push(f); }); });
-				var out = [];
-				feats.forEach(function (f, i) {
-					if (!f.geometry || ['Polygon', 'MultiPolygon'].indexOf(f.geometry.type) < 0) return;
-					var pr = f.properties || {};
-					var name = pr.name || pr.NAME || pr.SNAR_BEZEI || pr.FS_KENNZEI || pr.SCHLAG || pr.bezeichnung || ('Fläche ' + (i + 1));
-					out.push({ name: String(name), crop: String(pr.crop || pr.KULTUR || pr.SNAR_BEZEI || ''), ref_nr: String(pr.FS_KENNZEI || pr.ref_nr || pr.SCHLAG_NR || ''), geometry: f.geometry });
-				});
-				if (!out.length) throw new Error('Keine Polygone gefunden. Erwartet wird WGS84 (EPSG:4326). Shapefiles mit .prj werden automatisch umgerechnet.');
-				if (!confirm(out.length + ' Flächen importieren?')) return;
-				return api('/farms/' + state.farm.id + '/fields/import', { method: 'POST', body: { features: out } }).then(function (r) { state.tab = 'flaechen'; load(); setTimeout(function () { msg(r.imported + ' importiert, ' + r.skipped + ' übersprungen.'); }, 400); });
-			}).catch(function (e) { msg(e.message || 'Import fehlgeschlagen.', true); });
-		};
-		reader.readAsArrayBuffer(file);
-	}
+                var file = ev.target.files[0]; if (!file) return;
+                var cancelled = false;
+                var h = window.FeldbuchBusy ? window.FeldbuchBusy.begin({ long: true, text: 'Importiere …', onCancel: function () { cancelled = true; done(); msg('Import abgebrochen.'); } }) : null;
+                function done() { if (h) { h.end(); } }
+                var reader = new FileReader();
+                reader.onerror = function () { done(); msg('Die Datei konnte nicht gelesen werden.', true); };
+                reader.onload = function () {
+                        var p;
+                        try {
+                                p = /\.zip$/i.test(file.name) ? shp(reader.result) : Promise.resolve(JSON.parse(new TextDecoder().decode(reader.result)));
+                        } catch (e) {
+                                done();
+                                msg('Die Datei ist kein gültiges GeoJSON.', true);
+                                return;
+                        }
+                        var chain = p.then(function (gj) {
+                                if (cancelled) { return; }
+                                var arr = Array.isArray(gj) ? gj : [gj], feats = [];
+                                arr.forEach(function (c) { (c.features || (c.type === 'Feature' ? [c] : [])).forEach(function (f) { feats.push(f); }); });
+                                var out = [];
+                                feats.forEach(function (f, i) {
+                                        if (!f.geometry || ['Polygon', 'MultiPolygon'].indexOf(f.geometry.type) < 0) return;
+                                        var pr = f.properties || {};
+                                        var name = pr.name || pr.NAME || pr.SNAR_BEZEI || pr.FS_KENNZEI || pr.SCHLAG || pr.bezeichnung || ('Fläche ' + (i + 1));
+                                        out.push({ name: String(name), crop: String(pr.crop || pr.KULTUR || pr.SNAR_BEZEI || ''), ref_nr: String(pr.FS_KENNZEI || pr.ref_nr || pr.SCHLAG_NR || ''), geometry: f.geometry });
+                                });
+                                if (cancelled) { return; }
+                                if (!out.length) throw new Error('Keine Polygone gefunden. Erwartet wird WGS84 (EPSG:4326). Shapefiles mit .prj werden automatisch umgerechnet.');
+                                if (!confirm(out.length + ' Flächen importieren?')) return;
+                                return api('/farms/' + state.farm.id + '/fields/import', { method: 'POST', body: { features: out }, noBusy: true }).then(function (r) { if (cancelled) { return; } state.tab = 'flaechen'; load(); setTimeout(function () { msg(r.imported + ' importiert, ' + r.skipped + ' übersprungen.'); }, 400); });
+                        }).catch(function (e) { if (!cancelled) { msg(e.message || 'Import fehlgeschlagen.', true); } });
+                        Promise.race([chain, new Promise(function (_, fail) { setTimeout(function () { fail(new Error('Der Import dauert zu lange. Bitte erneut versuchen.')); }, 120000); })]).catch(function (e) { if (!cancelled) { msg(e.message, true); } }).then(done, done);
+                };
+                reader.readAsArrayBuffer(file);
+        }
 
-	/* ---------- Einträge ---------- */
+        /* ---------- Einträge ---------- */
 	function viewEntries() {
 		var w = canWrite();
 		state.corr = null;
@@ -674,12 +863,15 @@
 			};
 		});
 		$('#ef-reset').onclick = function () { EF = { from: '', to: '', field: '', type: '', dev: '', crop: '', q: '', sort: 'date', dir: 'desc' }; $('.fb-fhead').innerHTML = efHead(); bindEfilter(); entryRows(); };
-		$('#ef-pdf').onclick = function () { openPdf({ from: EF.from, to: EF.to, field_id: EF.field, type: EF.type, device_id: EF.dev, crop: EF.crop, q: EF.q }); };
+		$('#ef-pdf').onclick = function () { openPdf({ from: EF.from, to: EF.to, field_id: EF.field, type: EF.type, device_id: EF.dev, crop: EF.crop, q: EF.q }, null, this); };
 	}
-	function openPdf(p, sub) {
+	function openPdf(p, sub, btn) {
 		var q = Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k] || ''); });
 		q.push('_wpnonce=' + encodeURIComponent(C.nonce));
-		window.open(C.rest + '/farms/' + state.farm.id + '/' + (sub || 'pdf') + '?' + q.join('&'), '_blank');
+		var h = window.FeldbuchBusy ? window.FeldbuchBusy.begin({ button: btn || null, long: true, text: 'Einen Moment …' }) : null;
+		var w = window.open(C.rest + '/farms/' + state.farm.id + '/' + (sub || 'pdf') + '?' + q.join('&'), '_blank');
+		if (!w) { msg('Bitte Pop-ups für diese Seite erlauben, damit der Export geöffnet werden kann.', true); }
+		setTimeout(function () { if (h) { h.end(); } }, 600);
 	}
 	function entryRows() {
 		var list = efFiltered(), tb = $('#e-rows'); if (!tb) return;
@@ -862,33 +1054,38 @@
 			var crop = $('#as-crop').value.trim(), pest = $('#as-pest').value.trim();
 			if (!crop) { res.innerHTML = '<p class="fb-aerr">Bitte eine Kultur wählen.</p>'; return; }
 			res.innerHTML = '<p>Abfrage läuft …</p>';
-			api(base + 'search', { method: 'POST', body: { crop: crop, pest: pest, bio: $('#as-bio').checked } })
+			api(base + 'search', { method: 'POST', body: { crop: crop, pest: pest, bio: $('#as-bio').checked }, busy: { button: this, text: 'Suche …' } })
 				.then(function (r) { showResults(r, 'Laut BAES sind für ' + esc(crop) + (pest ? ' und ' + esc(pest) : '') + ' freigegeben', crop, pest); })
 				.catch(function (e) { res.innerHTML = '<p class="fb-aerr">' + esc(e.message) + '</p>'; });
 		};
 		$('#as-photo').onchange = function () {
-			var file = this.files && this.files[0], st = $('#as-ocr'); if (!file) return;
-			res.innerHTML = '';
-			st.textContent = 'Foto wird vorbereitet …';
-			shrinkImage(file).then(function (blob) {
-				return getOcr(function (t) { st.textContent = t; }).then(function (w) { st.textContent = 'Text wird gelesen …'; return w.recognize(blob); });
-			}).then(function (out) {
-				var hints = labelHints(out.data.text || ''), tries = hints.regs.concat(hints.names);
-				if (!tries.length) { st.textContent = 'Auf dem Foto wurde keine Zulassungsnummer oder kein Name erkannt. Bitte näher und gerade fotografieren, oder per Suche arbeiten.'; return; }
-				st.textContent = 'Suche im Register nach: ' + tries.join(', ');
-				var crop = $('#as-crop').value.trim(), pest = $('#as-pest').value.trim();
-				var seen = {}, items = [], last = null;
-				return tries.reduce(function (pr, q) {
-					return pr.then(function () { return api(base + 'search', { method: 'POST', body: { q: q } }).then(function (r) { last = r; r.items.forEach(function (m) { if (!seen[m.reg_nr] && items.length < 10) { seen[m.reg_nr] = 1; items.push(m); } }); }).catch(function () {}); });
-				}, Promise.resolve()).then(function () {
-					if (!last) { st.textContent = 'Das Register ist gerade nicht erreichbar. Bitte später erneut versuchen.'; return; }
-					st.textContent = 'Erkannt: ' + tries.join(', ') + '. Bitte das richtige Mittel bestätigen.';
-					showResults({ items: items, total: items.length, at: last.at, register: last.register, source: last.source }, 'Passende Mittel zum Etikett', crop, pest);
-				});
-			}).catch(function (e) { st.textContent = e.message || 'Die Texterkennung ist fehlgeschlagen.'; });
-		};
-	}
-	function knownProducts() {
+                        var file = this.files && this.files[0], st = $('#as-ocr'); if (!file) return;
+                        res.innerHTML = '';
+                        st.textContent = 'Foto wird vorbereitet …';
+                        var cancelled = false;
+                        var h = window.FeldbuchBusy ? window.FeldbuchBusy.begin({ long: true, text: 'Etikett wird gelesen …', onCancel: function () { cancelled = true; st.textContent = 'Abgebrochen.'; done(); } }) : null;
+                        function done() { if (h) { h.end(); } }
+                        var chain = shrinkImage(file).then(function (blob) {
+                                return getOcr(function (t) { st.textContent = t; }).then(function (w) { st.textContent = 'Text wird gelesen …'; return w.recognize(blob); });
+                        }).then(function (out) {
+                                if (cancelled) { return; }
+                                var hints = labelHints(out.data.text || ''), tries = hints.regs.concat(hints.names);
+                                if (!tries.length) { st.textContent = 'Auf dem Foto wurde keine Zulassungsnummer oder kein Name erkannt. Bitte näher und gerade fotografieren, oder per Suche arbeiten.'; return; }
+                                st.textContent = 'Suche im Register nach: ' + tries.join(', ');
+                                var crop = $('#as-crop').value.trim(), pest = $('#as-pest').value.trim();
+                                var seen = {}, items = [], last = null;
+                                return tries.reduce(function (pr, q) {
+                                        return pr.then(function () { return api(base + 'search', { method: 'POST', body: { q: q }, noBusy: true }).then(function (r) { last = r; r.items.forEach(function (m) { if (!seen[m.reg_nr] && items.length < 10) { seen[m.reg_nr] = 1; items.push(m); } }); }).catch(function () {}); });
+                                }, Promise.resolve()).then(function () {
+                                        if (!last) { st.textContent = 'Das Register ist gerade nicht erreichbar. Bitte später erneut versuchen.'; return; }
+                                        st.textContent = 'Erkannt: ' + tries.join(', ') + '. Bitte das richtige Mittel bestätigen.';
+                                        showResults({ items: items, total: items.length, at: last.at, register: last.register, source: last.source }, 'Passende Mittel zum Etikett', crop, pest);
+                                });
+                        }).catch(function (e) { if (!cancelled) { st.textContent = e.message || 'Die Texterkennung ist fehlgeschlagen.'; } });
+                        Promise.race([chain, new Promise(function (_, fail) { setTimeout(function () { fail(new Error('Die Texterkennung dauert zu lange. Bitte erneut versuchen.')); }, 120000); })]).then(done, done);
+                };
+        }
+        function knownProducts() {
 		var seen = {}; state.entries.forEach(function (e) { if (e.product) seen[e.product] = 1; });
 		return Object.keys(seen).map(function (p) { return '<option value="' + esc(p) + '">'; }).join('');
 	}
@@ -901,7 +1098,7 @@
 		var dv = $('#e-dev').value;
 		if (dv === '__new') { body.device_name = $('#e-devname').value; body.device_kind = $('#e-devkind').value; } else if (dv) { body.device_id = +dv; if ($('#e-dev2')) body.device2_id = +($('#e-dev2').value || 0); }
 		body.hours = $('#e-hours').value;
-		api('/farms/' + state.farm.id + '/entries', { method: 'POST', body: body }).then(function (r) { state.corr = null; load(); setTimeout(function () { msg(r.created + ' Eintrag/Einträge gespeichert.' + (r.warnings && r.warnings.length ? ' Hinweis: ' + r.warnings.join(' ') : ''), !!(r.warnings && r.warnings.length)); }, 400); }).catch(function (e) { msg(e.message, true); });
+		api('/farms/' + state.farm.id + '/entries', { method: 'POST', body: body, busy: { button: $('#e-save'), text: 'Speichern …' } }).then(function (r) { state.corr = null; load(); setTimeout(function () { msg(r.created + ' Eintrag/Einträge gespeichert.' + (r.warnings && r.warnings.length ? ' Hinweis: ' + r.warnings.join(' ') : ''), !!(r.warnings && r.warnings.length)); }, 400); }).catch(function (e) { msg(e.message, true); });
 	}
 
 	/* ---------- Planung ---------- */
@@ -947,7 +1144,7 @@
 		var sv = $('#p-save'); if (!sv) return;
 		var fin = function () { state.selPlan = null; load(); };
 		sv.onclick = function () {
-			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { plan_id: p.id || 0, field_id: fid, year: y, crop: $('#p-crop').value, variety: $('#p-var').value, eppo_code: $('#p-eppo').value, sow_date: $('#p-sow').value, harvest_date: $('#p-har').value, status: $('#p-st').value, notes: $('#p-notes').value } }).then(fin).catch(function (e) { msg(e.message, true); });
+			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { plan_id: p.id || 0, field_id: fid, year: y, crop: $('#p-crop').value, variety: $('#p-var').value, eppo_code: $('#p-eppo').value, sow_date: $('#p-sow').value, harvest_date: $('#p-har').value, status: $('#p-st').value, notes: $('#p-notes').value }, busy: { button: sv, text: 'Speichern …' } }).then(fin).catch(function (e) { msg(e.message, true); });
 		};
 		$('#p-close').onclick = function () { state.selPlan = null; $('#p-form').innerHTML = ''; };
 		var dl = $('#p-del'); if (dl) dl.onclick = function () { if (confirm('Planung löschen?')) api('/farms/' + state.farm.id + '/plans/' + p.id, { method: 'DELETE' }).then(fin); };
@@ -991,9 +1188,12 @@
 			'<section class="fb-sec fb-sec-wide fb-clients"><strong>Verbundene Handys, Tablets und PCs</strong><p><small>Ein verbundenes Gerät nutzt agridoc ohne Anmeldung und mit deinen Rechten. Jedes Gerät lässt sich jederzeit widerrufen.</small></p><div id="c-list">…</div>' +
 				'<div id="c-new-box"><label>Name des neuen Geräts</label><input id="c-name" value="' + esc(defaultClientName()) + '">' + (own ? '<div id="c-userbox"></div>' : '') +
 				'<div class="fb-join-btns"><button class="fb-btn" id="c-new" type="button">Neues Gerät einrichten</button><button class="fb-btn sec" id="c-self" type="button">Diese App auf diesem Gerät einrichten</button>' + (getTok() ? '<button class="fb-btn sec" id="c-disc" type="button">Dieses Gerät trennen</button>' : '') + '</div></div><div id="c-out"></div></section>' +
-			'<section class="fb-sec fb-prefs-box"><p><small>Gilt nur in der App und für dich auf allen deinen Geräten.</small></p><div id="p-box"></div></section></div>';
+			'<section class="fb-sec fb-prefs-box"><p><small>Gilt nur in der App und für dich auf allen deinen Geräten.</small></p><div id="p-mode"></div><div id="p-box"></div></section></div>';
 		clientsInit(own);
-		if (window.FeldbuchPrefs) window.FeldbuchPrefs.renderPicker($('#p-box'), function (key) { return api('/me/prefs', { method: 'POST', body: { scheme: key } }); });
+		if (window.FeldbuchPrefs) {
+                        window.FeldbuchPrefs.renderModePicker($('#p-mode'), function (mode) { return api('/me/prefs', { method: 'POST', body: { mode: mode } }); });
+                        window.FeldbuchPrefs.renderPicker($('#p-box'), function (key) { return api('/me/prefs', { method: 'POST', body: { scheme: key } }); });
+                }
 		if (!own) return;
 		memberList(); inviteList();
 		$('#v-new').onclick = function () {
@@ -1169,14 +1369,14 @@
 		$('#d-save').onclick = function () {
 			var body = { name: $('#d-name').value, kind: $('#d-kind').value, linked_id: +($('#d-link').value || 0), notes: $('#d-notes').value, purchase_date: $('#d-buy').value, interval_months: $('#d-im').value, interval_ha: $('#d-ih').value, interval_hours: $('#d-iu').value, inspect_required: $('#d-insp').checked, insp_date: $('#d-idate').value, insp_plaque: $('#d-iplq').value, insp_valid_until: $('#d-iuntil').value };
 			var f = '/farms/' + state.farm.id, rg = $('#d-region');
-			var p = d.id ? api(f + '/devices/' + d.id, { method: 'POST', body: body }) : api(f + '/devices', { method: 'POST', body: body });
+			var p = d.id ? api(f + '/devices/' + d.id, { method: 'POST', body: body, busy: { button: $('#d-save'), text: 'Speichern …' } }) : api(f + '/devices', { method: 'POST', body: body, busy: { button: $('#d-save'), text: 'Speichern …' } });
 			p.then(function (r) { if (!d.id && r.id) state.selDev = r.id; if (rg && body.inspect_required && rg.value !== state.settings.region) return api(f + '/settings', { method: 'POST', body: { region: rg.value } }); })
 				.then(load).catch(function (e) { msg(e.message, true); });
 		};
 		var del = $('#d-del');
 		if (del) del.onclick = function () { if (confirm('Gerät entfernen? Bisherige Einträge bleiben erhalten.')) api('/farms/' + state.farm.id + '/devices/' + d.id, { method: 'DELETE' }).then(function () { state.selDev = null; load(); }).catch(function (e) { msg(e.message, true); }); };
 		var ms = $('#m-save');
-		if (ms) ms.onclick = function () { api('/farms/' + state.farm.id + '/devices/' + d.id + '/maintenance', { method: 'POST', body: { maint_date: $('#m-date').value, description: $('#m-text').value } }).then(load).catch(function (e) { msg(e.message, true); }); };
+		if (ms) ms.onclick = function () { api('/farms/' + state.farm.id + '/devices/' + d.id + '/maintenance', { method: 'POST', body: { maint_date: $('#m-date').value, description: $('#m-text').value }, busy: { button: ms, text: 'Speichern …' } }).then(load).catch(function (e) { msg(e.message, true); }); };
 	}
 
 	/* ---------- Stickstoff-Jahresrechnung ---------- */
@@ -1214,10 +1414,10 @@
 			calc();
 			$('#n-prev').onclick = function () { state.nYear--; viewNitrogen(); };
 			$('#n-next').onclick = function () { state.nYear++; viewNitrogen(); };
-			$('#n-pdf').onclick = function () { openPdf({ year: y }, 'nbalance/pdf'); };
+			$('#n-pdf').onclick = function () { openPdf({ year: y }, 'nbalance/pdf', this); };
 			if (w) $('#n-save').onclick = function () {
 				var needs = Array.prototype.map.call(root.querySelectorAll('#fb-body tbody tr[data-f]'), function (tr) { return { field_id: +tr.dataset.f, need_ha: tr.querySelector('.n-need').value }; });
-				api('/farms/' + state.farm.id + '/nbalance', { method: 'POST', body: { year: y, animal_n: $('#n-animal').value, given_n: $('#n-given').value, taken_n: $('#n-taken').value, notes: $('#n-notes').value, needs: needs } })
+				api('/farms/' + state.farm.id + '/nbalance', { method: 'POST', body: { year: y, animal_n: $('#n-animal').value, given_n: $('#n-given').value, taken_n: $('#n-taken').value, notes: $('#n-notes').value, needs: needs }, busy: { button: $('#n-save'), text: 'Speichern …' } })
 					.then(function () { viewNitrogen(); setTimeout(function () { msg('Stickstoff-Rechnung ' + y + ' gespeichert.'); }, 300); }).catch(function (e) { msg(e.message, true); });
 			};
 		}).catch(function (e) { $('#fb-body').innerHTML = '<p>' + esc(e.message) + '</p>'; });
@@ -1266,8 +1466,8 @@
 		});
 		cnt();
 		var xp = function () { return { from: $('#x-from').value, to: $('#x-to').value, field_id: $('#x-field').value, type: $('#x-type').value, device_id: $('#x-dev').value, crop: $('#x-crop').value, q: $('#x-q').value }; };
-		$('#x-go').onclick = function () { openPdf(xp()); };
-		$('#x-csv').onclick = function () { var p = xp(); p.format = 'csv'; openPdf(p, 'export'); };
-		$('#x-json').onclick = function () { var p = xp(); p.format = 'json'; openPdf(p, 'export'); };
+		$('#x-go').onclick = function () { openPdf(xp(), null, this); };
+		$('#x-csv').onclick = function () { var p = xp(); p.format = 'csv'; openPdf(p, 'export', this); };
+		$('#x-json').onclick = function () { var p = xp(); p.format = 'json'; openPdf(p, 'export', this); };
 	}
 })();

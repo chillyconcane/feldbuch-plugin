@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="t">
+<title id="t">Fläche anlegen: Grundstück auf der Karte wählen und übernehmen</title>
+<rect width="320" height="200" rx="18" fill="#e8efe1"/>
+<path d="M0 150c55-35 95 10 145-18s90-40 175-10v78H0z" fill="#cfe0c4"/>
+<path d="M60 48l95-18 82 36-20 74-105 16-62-46z" fill="#fff" stroke="#2f5d3a" stroke-width="3" stroke-dasharray="8 5"/>
+<circle cx="158" cy="94" r="10" fill="#d9a441" stroke="#fff" stroke-width="3"/>
+<rect x="200" y="140" width="96" height="36" rx="9" fill="#2f5d3a"/>
+<path d="M220 158l5 5 9-10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="242" y="150" width="42" height="16" rx="5" fill="#fff" opacity=".9"/>
+</svg>

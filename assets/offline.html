@@ -12,7 +12,10 @@ main{max-width:22rem}
 img{width:96px;height:96px;border-radius:20px}
 h1{font-size:1.4rem;margin:1rem 0 .4rem;color:#2f5d3a}
 p{margin:.4rem 0 1.2rem;color:#4a5a4f}
-button{font:inherit;background:#2f5d3a;color:#fff;border:0;border-radius:10px;padding:.7rem 1.4rem;cursor:pointer}
+button,a{font:inherit;border:0;border-radius:10px;padding:.7rem 1.4rem;cursor:pointer;text-decoration:none;display:inline-block}
+button{background:#2f5d3a;color:#fff}
+.fb-offline-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.fb-offline-help{background:#fff;color:#2f5d3a;border:1px solid #2f5d3a}
 </style>
 </head>
 <body>
@@ -20,7 +23,7 @@ button{font:inherit;background:#2f5d3a;color:#fff;border:0;border-radius:10px;pa
 <img src="icon-192.png" alt="" width="96" height="96">
 <h1>Keine Verbindung</h1>
 <p>agridoc kann gerade nicht geladen werden. Prüfe Deine Internetverbindung und versuche es dann noch einmal.</p>
-<button type="button" onclick="location.reload()">Erneut versuchen</button>
+<div class="fb-offline-actions"><button type="button" onclick="location.reload()">Erneut versuchen</button><a class="fb-offline-help" href="help.html">Hilfe öffnen</a></div>
 </main>
 </body>
 </html>

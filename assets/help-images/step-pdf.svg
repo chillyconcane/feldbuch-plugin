@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="t">
+<title id="t">PDF exportieren: Zeitraum wählen und PDF öffnen</title>
+<rect width="320" height="200" rx="18" fill="#fbf6e6"/>
+<rect x="86" y="22" width="148" height="156" rx="10" fill="#fff" stroke="#d8d0bf"/>
+<path d="M196 22v34h34" fill="#e8efe1" stroke="#d8d0bf"/>
+<rect x="104" y="64" width="88" height="10" rx="5" fill="#2f5d3a"/>
+<rect x="104" y="86" width="110" height="7" rx="3.5" fill="#cfd8cb"/>
+<rect x="104" y="102" width="96" height="7" rx="3.5" fill="#cfd8cb"/>
+<rect x="104" y="118" width="104" height="7" rx="3.5" fill="#cfd8cb"/>
+<rect x="104" y="140" width="58" height="22" rx="6" fill="#b3342f"/>
+<text x="133" y="155" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#fff">PDF</text>
+<circle cx="242" cy="152" r="22" fill="#2f5d3a"/>
+<path d="M234 152h14m-6-7 7 7-7 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
