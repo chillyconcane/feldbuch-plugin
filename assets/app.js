@@ -114,6 +114,13 @@
 	var KINDS = { schlag: 'Schlag', ried: 'Ried', parzelle: 'Parzelle', 'grünland': 'Grünland', sonstiges: 'Sonstiges' };
 
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+	function fbIcon(k) {
+		var p = {
+			trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+			undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h9a6 6 0 1 1 0 12h-2"/>'
+		}[k] || '';
+		return '<svg class="fb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+	}
 	function $(sel, el) { return (el || root).querySelector(sel); }
 	function siteParts(opts) {
                 try {
@@ -453,7 +460,7 @@
 				'<div class="fb-grid3"><div><label>Land</label><select id="f-country">' + countryOpts(true) + '</select></div><div><label>Bio-Status</label><select id="f-org">' + opt(ORGANIC) + '</select></div><div><label>Bio seit</label><input type="date" id="f-orgs"></div></div>' +
 				'<div id="f-identbox" style="display:none"><label>Kennung des Betriebs</label><select id="f-ident"></select></div>' +
 				'<div id="f-parcels" class="fb-parcels" style="display:none"></div>' +
-				'<button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn sec" id="f-del" style="display:none">Löschen</button></div>' +
+				'<button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn del" id="f-del" style="display:none">' + fbIcon('trash') + '<span>Löschen</span></button></div>' +
 				'</div><div class="fb-col"><label>Import (GeoJSON oder Shapefile als .zip)</label><input type="file" id="f-imp" accept=".geojson,.json,.zip"></div></div>' : '');
 		initMap(w);
 		$('#fb-flist').querySelectorAll('li').forEach(function (li) { li.onclick = function () { selectField(+li.dataset.id); }; });
@@ -649,7 +656,7 @@
 		if (!f || !f.parcels || !f.parcels.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
 		var own = state.farm.role === 'owner';
 		box.innerHTML = '<label>Grundstück(e)</label>' + f.parcels.map(function (p) {
-			return '<div class="fb-parcel-row"><span>KG ' + esc(p.kg) + ' · Gst ' + esc(p.gnr) + '</span>' + (own ? '<button type="button" class="fb-btn sec fb-parcel-del" data-id="' + p.id + '">Entfernen</button>' : '') + '</div>';
+			return '<div class="fb-parcel-row"><span>KG ' + esc(p.kg) + ' · Gst ' + esc(p.gnr) + '</span>' + (own ? '<button type="button" class="fb-btn del fb-parcel-del" data-id="' + p.id + '">' + fbIcon('trash') + '<span>Entfernen</span></button>' : '') + '</div>';
 		}).join('');
 		box.style.display = '';
 		box.querySelectorAll('.fb-parcel-del').forEach(function (b) {
@@ -892,7 +899,7 @@
 			if (e.corrects_id) { var old = byId[e.corrects_id]; state_ += '<br><small>Berichtigung zu ' + (old ? 'Eintrag vom ' + fmtDate(old.entry_date) : 'früherem Eintrag') + '</small>'; }
 			var b = '';
 			if (w && !e.superseded_by) b += '<button class="fb-btn sec e-corr" ' + btn + ' data-id="' + e.id + '">' + (voided ? 'Berichtigung hinzufügen' : 'Berichtigen') + '</button>';
-			if (own && !voided) b += '<button class="fb-btn del e-void" ' + btn + ' data-id="' + e.id + '">Löschen</button>';
+			if (own && !voided) b += '<button class="fb-btn del e-void" ' + btn + ' data-id="' + e.id + '">' + fbIcon('trash') + '<span>Löschen</span></button>';
 			if (own && voided && !e.superseded_by) b += '<button class="fb-btn sec e-unvoid" ' + btn + ' data-id="' + e.id + '">Entlöschen</button>';
 			var recv = e.received_display || (e.created_at ? String(e.created_at).slice(0, 16) : '');
 			var recvBy = e.creator_name || e.user_name || '';
@@ -1136,7 +1143,7 @@
 			'<div class="fb-grid2"><div><label>EPPO-Code</label><input id="p-eppo" maxlength="10" style="text-transform:uppercase" value="' + esc(p.eppo_code || '') + '"></div><div><small>Wird aus der Kultur vorgeschlagen (Liste vorläufig, bitte prüfen: <a href="https://gd.eppo.int" target="_blank" rel="noopener">gd.eppo.int</a>).</small></div></div>' +
 			'<div class="fb-grid3"><div><label>Aussaat / Pflanzung</label><input type="date" id="p-sow" value="' + esc(p.sow_date || '') + '"></div><div><label>Ernte</label><input type="date" id="p-har" value="' + esc(p.harvest_date || '') + '"></div><div><label>Status</label><select id="p-st">' + opt(PSTATUS) + '</select></div></div>' +
 			'<label>Bemerkung</label><input id="p-notes" value="' + esc(p.notes || '') + '">' +
-			(w ? '<button class="fb-btn" id="p-save">Speichern</button> ' + (p.id ? '<button class="fb-btn sec" id="p-del">Löschen</button> ' : '') + '<button class="fb-btn sec" id="p-close">Schließen</button>' : '') + '</div>';
+			(w ? '<button class="fb-btn" id="p-save">Speichern</button> ' + (p.id ? '<button class="fb-btn del" id="p-del">' + fbIcon('trash') + '<span>Löschen</span></button> ' : '') + '<button class="fb-btn sec" id="p-close">Schließen</button>' : '') + '</div>';
 		$('#p-st').value = p.status;
 		var pe = $('#p-eppo'); pe.dataset.auto = p.eppo_code ? '' : eppoFor(p.crop);
 		$('#p-crop').oninput = function () { var c = eppoFor(this.value); if (pe.value === '' || pe.value === (pe.dataset.auto || '')) { pe.value = c; pe.dataset.auto = c; } };
@@ -1173,7 +1180,7 @@
 	/* ---------- Betrieb ---------- */
 	function viewFarm() {
 		var own = state.farm.role === 'owner';
-		var list = state.idents.map(function (i) { return '<li style="cursor:default"><span>' + esc(COUNTRIES[i.country] || i.country) + ' · ' + esc(IDKINDS[i.kind] || i.kind) + '<br><strong style="font-weight:600">' + esc(i.number) + '</strong></span>' + (own ? '<button class="fb-btn del" data-id="' + i.id + '">×</button>' : '') + '</li>'; }).join('');
+		var list = state.idents.map(function (i) { return '<li style="cursor:default"><span>' + esc(COUNTRIES[i.country] || i.country) + ' · ' + esc(IDKINDS[i.kind] || i.kind) + '<br><strong style="font-weight:600">' + esc(i.number) + '</strong></span>' + (own ? '<button class="fb-btn del icon" data-id="' + i.id + '" aria-label="Kennung löschen" title="Kennung löschen">' + fbIcon('trash') + '</button>' : '') + '</li>'; }).join('');
 		$('#fb-body').innerHTML = '<div class="fb-betrieb"><section class="fb-sec"><strong>' + esc(state.farm.name) + '</strong>' +
 			'<p><small>Betriebsnummer laut Anlage: ' + esc(state.farm.betriebsnummer || '–') + '</small></p>' +
 			'<label>Land des Betriebs</label>' + (own ? '<select id="b-country">' + countryOpts(false) + '</select>' : '<input disabled value="' + esc(COUNTRIES[state.settings.country] || state.settings.country) + '">') +
@@ -1222,7 +1229,7 @@
 			var box = $('#c-list'); if (!box) return;
 			api('/clients' + q).then(function (r) {
 				box.innerHTML = r.clients.length ? '<ul class="fb-list">' + r.clients.map(function (c) {
-					return '<li style="cursor:default"><span><strong>' + esc(c.name) + '</strong><br><small>' + esc(c.user_name || '') + (c.platform ? ' · ' + esc(c.platform) : '') + ' · zuletzt aktiv ' + esc(fmtDay(c.last_used || c.created_at)) + '</small></span><button class="fb-btn sec c-del" data-id="' + c.id + '" type="button">Widerrufen</button></li>';
+					return '<li style="cursor:default"><span><strong>' + esc(c.name) + '</strong><br><small>' + esc(c.user_name || '') + (c.platform ? ' · ' + esc(c.platform) : '') + ' · zuletzt aktiv ' + esc(fmtDay(c.last_used || c.created_at)) + '</small></span><button class="fb-btn del c-del" data-id="' + c.id + '" type="button">' + fbIcon('undo') + '<span>Widerrufen</span></button></li>';
 				}).join('') + '</ul>' : '<p><small>Noch keine Geräte verbunden.</small></p>';
 				box.querySelectorAll('.c-del').forEach(function (b) { b.onclick = function () { if (confirm('Dieses Gerät widerrufen? Es muss danach neu eingerichtet werden.')) api('/clients/' + b.dataset.id, { method: 'DELETE' }).then(list).catch(function (e) { msg(e.message, true); }); }; });
 			}).catch(function (e) { box.textContent = e.message; });
@@ -1283,7 +1290,7 @@
 		api('/farms/' + state.farm.id + '/invites').then(function (r) {
 			if (!r.invites.length) { box.innerHTML = ''; return; }
 			box.innerHTML = '<p><strong>Offene Einladungen</strong></p><ul class="fb-list">' + r.invites.map(function (i) {
-				return '<li style="cursor:default"><span>' + esc(MROLES[i.role] || i.role) + '<br><small>gültig bis ' + esc(fmtWhen(i.expires_at)) + (i.single_use ? ' · einmalig' : '') + (i.used_count ? ' · ' + i.used_count + ' beigetreten' : '') + '</small></span><button class="fb-btn sec v-del" data-id="' + i.id + '">Widerrufen</button></li>';
+				return '<li style="cursor:default"><span>' + esc(MROLES[i.role] || i.role) + '<br><small>gültig bis ' + esc(fmtWhen(i.expires_at)) + (i.single_use ? ' · einmalig' : '') + (i.used_count ? ' · ' + i.used_count + ' beigetreten' : '') + '</small></span><button class="fb-btn del v-del" data-id="' + i.id + '">' + fbIcon('undo') + '<span>Widerrufen</span></button></li>';
 			}).join('') + '</ul>';
 			box.querySelectorAll('.v-del').forEach(function (b) { b.onclick = function () { api('/farms/' + state.farm.id + '/invites/' + b.dataset.id, { method: 'DELETE' }).then(function () { var o = $('#v-out'); if (o) o.innerHTML = ''; inviteList(); }).catch(function (e) { msg(e.message, true); }); }; });
 		}).catch(function () {});
@@ -1295,7 +1302,7 @@
 		var base = '/farms/' + state.farm.id + '/members';
 		api(base).then(function (r) {
 			box.innerHTML = '<ul class="fb-list">' + r.members.map(function (m) {
-				return '<li style="cursor:default"><span>' + esc(m.name) + '<br><small>' + esc(m.email) + '</small></span><span><select class="m-role" data-id="' + m.user_id + '" style="width:auto">' + Object.keys(MROLES).map(function (k) { return '<option value="' + k + '"' + (k === m.role ? ' selected' : '') + '>' + MROLES[k] + '</option>'; }).join('') + '</select> <button class="fb-btn sec m-del" data-id="' + m.user_id + '" title="Entfernen">×</button></span></li>';
+				return '<li style="cursor:default"><span>' + esc(m.name) + '<br><small>' + esc(m.email) + '</small></span><span><select class="m-role" data-id="' + m.user_id + '" style="width:auto">' + Object.keys(MROLES).map(function (k) { return '<option value="' + k + '"' + (k === m.role ? ' selected' : '') + '>' + MROLES[k] + '</option>'; }).join('') + '</select> <button class="fb-btn del icon m-del" data-id="' + m.user_id + '" aria-label="Mitglied entfernen" title="Mitglied entfernen">' + fbIcon('trash') + '</button></span></li>';
 			}).join('') + '</ul>';
 			box.querySelectorAll('.m-role').forEach(function (sel) { sel.onchange = function () { api(base + '/' + sel.dataset.id, { method: 'POST', body: { role: sel.value } }).then(memberList).catch(function (e) { msg(e.message, true); memberList(); }); }; });
 			box.querySelectorAll('.m-del').forEach(function (b) { b.onclick = function () { if (confirm('Mitglied aus dem Betrieb entfernen?')) api(base + '/' + b.dataset.id, { method: 'DELETE' }).then(function () { if (+b.dataset.id === r.me) load(); else memberList(); }).catch(function (e) { msg(e.message, true); }); }; });
@@ -1341,7 +1348,7 @@
 			'<div id="d-inspbox" style="display:none"><div class="fb-grid3"><div><label>Letzte Prüfung</label><input type="date" id="d-idate" value="' + esc(d.insp_date || '') + '"></div><div><label>Plakettennummer</label><input id="d-iplq" value="' + esc(d.insp_plaque || '') + '"></div><div><label>Gültig bis (überschreibt)</label><input type="date" id="d-iuntil" value="' + esc(d.insp_valid_until || '') + '"></div></div>' +
 			'<label>Land / Bundesland des Betriebs</label>' + (isOwner ? '<select id="d-region">' + regOpts + '</select>' : '<input disabled value="' + esc(reg ? reg.label : 'nicht gewählt') + '">') +
 			'<p id="d-insphint" style="font-size:13px;margin:6px 0 0"></p></div></details>' +
-			(w ? '<button class="fb-btn" id="d-save">' + (d.id ? 'Änderungen speichern' : 'Gerät speichern') + '</button> ' + (d.id ? '<button class="fb-btn sec" id="d-del">Entfernen</button>' : '') : '');
+			(w ? '<button class="fb-btn" id="d-save">' + (d.id ? 'Änderungen speichern' : 'Gerät speichern') + '</button> ' + (d.id ? '<button class="fb-btn del" id="d-del">' + fbIcon('trash') + '<span>Entfernen</span></button>' : '') : '');
 		if (d.id) {
 			h += '<hr><strong>Wartung</strong>' +
 				'<p style="font-size:13px;margin:4px 0">' + (d.last_maintenance ? 'Zuletzt: ' + fmtDate(d.last_maintenance) : 'Noch keine Wartung erfasst.') +
