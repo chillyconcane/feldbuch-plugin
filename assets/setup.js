@@ -49,7 +49,7 @@
 	}
 
 	function roleLabel(r) {
-		var m = { owner: 'Inhaber', inhaber: 'Inhaber', admin: 'Verwalter', manager: 'Verwalter', member: 'Mitarbeiter', worker: 'Mitarbeiter', viewer: 'Nur lesen' };
+		var m = { owner: 'Inhaber', inhaber: 'Inhaber', admin: 'Verwalter', manager: 'Verwalter', member: 'Mitarbeiter', worker: 'Mitarbeiter', recorder: 'Erfasser', viewer: 'Nur lesen' };
 		return m[String(r || '').toLowerCase()] || r || '';
 	}
 

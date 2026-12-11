@@ -45,7 +45,7 @@ class Feldbuch_Admin {
 					} elseif ( null !== Feldbuch_DB::role( $fid, $user->ID ) ) {
 						$res = Feldbuch_DB::set_role( $fid, $user->ID, $role );
 						$msg = is_wp_error( $res ) ? $res->get_error_message() : 'Rolle geändert.';
-					} elseif ( in_array( $role, array( 'owner', 'worker', 'viewer' ), true ) ) {
+					} elseif ( in_array( $role, array( 'owner', 'worker', 'viewer', 'recorder' ), true ) ) {
 						Feldbuch_DB::add_member( $fid, $user->ID, $role );
 						$msg = 'Mitglied zugeordnet.';
 					}
@@ -165,7 +165,7 @@ class Feldbuch_Admin {
 					<form method="post" style="margin-top:6px"><?php wp_nonce_field( 'feldbuch_farm' ); ?>
 						<input type="hidden" name="farm_id" value="<?php echo (int) $f->id; ?>">
 						<input type="email" name="member_email" placeholder="E-Mail des Benutzers">
-						<select name="member_role"><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option><option value="owner">Inhaber</option></select>
+						<select name="member_role"><option value="recorder">Erfasser</option><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option><option value="owner">Inhaber</option></select>
 						<button class="button" name="feldbuch_farm_action" value="add">zuordnen</button>
 					</form>
 				</td>

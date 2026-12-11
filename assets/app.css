@@ -244,3 +244,22 @@ body:has(.fb-app){overflow-x:hidden}
 	.fb-betrieb{gap:22px}
 	.fb-sec{padding:20px}
 }
+
+/* Geräte: fest verbundene Geräte als Block */
+.fb-devgroups{max-height:none}
+.fb-devgroup{display:block!important;padding:0!important;border:1px solid var(--line)!important;border-radius:12px;background:var(--card);margin:0 0 8px!important;overflow:hidden;cursor:default!important}
+.fb-devrow{display:flex;justify-content:space-between;gap:10px;width:100%;min-height:44px;align-items:center;text-align:left;background:none;border:0;padding:10px 12px;font:inherit;color:var(--ink);cursor:pointer}
+.fb-devrow:hover,.fb-devrow.on{background:var(--g3)}
+.fb-devchildren{list-style:none;margin:0 0 0 20px;padding:0 0 0 12px;border-left:2px solid var(--g2)}
+.fb-devchildren li{display:block;margin:0;padding:0;border:0;min-height:0}
+.fb-devchildren .fb-devrow{border-top:1px solid var(--line);padding-left:8px}
+.fb-devhint{display:block;padding:6px 12px 10px;color:var(--mut);font-size:.85rem}
+
+/* Erfasser: große Bestätigung nach dem Speichern */
+.fb-saved .fb-mbox{max-width:420px;text-align:center;padding:26px 22px}
+.fb-saved-title{margin:0 0 8px;font-size:1.6rem;color:var(--g1)}
+.fb-saved-sum{margin:0 0 18px;font-size:1.05rem;line-height:1.4}
+.fb-saved-actions{display:flex;flex-direction:column;gap:8px}
+.fb-saved-actions .fb-btn{width:100%;min-height:52px}
+.fb-start-recorder{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.fb-start-recorder .fb-tile{min-height:150px}
