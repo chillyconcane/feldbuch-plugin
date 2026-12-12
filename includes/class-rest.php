@@ -110,6 +110,9 @@ class Feldbuch_REST {
 				'name'           => $f->name,
 				'betriebsnummer' => $f->betriebsnummer,
 				'role'           => $f->role,
+				'members'        => Feldbuch_DB::member_count( (int) $f->id ),
+				'clients'        => Feldbuch_DB::client_count( (int) $f->id ),
+				'license_until'  => (string) apply_filters( 'feldbuch_farm_license_until', '', (int) $f->id ),
 			);
 		}
 		return $out;

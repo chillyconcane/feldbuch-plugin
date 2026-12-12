@@ -469,6 +469,23 @@ class Feldbuch_DB {
 		return $c;
 	}
 
+	/** Anzahl der Mitglieder eines Betriebs. */
+	public static function member_count( $farm_id ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( 'farm_user' ) . ' WHERE farm_id=%d', (int) $farm_id ) );
+	}
+
+	/** Anzahl aktiver, nicht widerrufener Geräte aller Mitglieder eines Betriebs. */
+	public static function client_count( $farm_id ) {
+		global $wpdb;
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT COUNT(*) FROM ' . self::t( 'client' ) . ' c JOIN ' . self::t( 'farm_user' ) . ' fu ON fu.user_id=c.user_id WHERE fu.farm_id=%d AND c.revoked_at IS NULL',
+				(int) $farm_id
+			)
+		);
+	}
+
 	/** Aktive Grundstückszuordnungen einer Fläche: array( array( 'id' =>, 'kg' =>, 'gnr' => ) ). */
 	public static function parcels_of_field( $field_id ) {
 		global $wpdb;

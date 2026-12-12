@@ -45,15 +45,23 @@
 .fb-app[data-fb-mode="einfach"] :is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:4px solid var(--acc);outline-offset:3px}
 
 /* Startseite */
-.fb-start{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin:0 0 18px}
-.fb-tile{min-height:128px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:8px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);cursor:pointer;text-align:left;color:var(--ink);box-shadow:0 2px 10px rgba(60,50,20,.06);font:inherit}
-.fb-tile:hover{background:var(--g3)}
-.fb-tile svg{width:40px;height:40px;stroke:var(--g1);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 40px}
-.fb-tile strong{font-size:1.15rem;line-height:1.25}
-.fb-tile small{color:var(--mut);font-size:1rem;line-height:1.35}
-.fb-app[data-fb-mode="einfach"] .fb-tile{min-height:148px;padding:20px}
-.fb-app[data-fb-mode="einfach"] .fb-tile strong{font-size:1.25rem}
-.fb-app[data-fb-mode="einfach"] .fb-tile svg{width:48px;height:48px;flex-basis:48px}
+.fb-start{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin:0 0 20px}
+.fb-tile{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 2px 10px rgba(60,50,20,.06);overflow:hidden}
+.fb-tile-main{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:160px;padding:18px 18px 14px;background:none;border:0;font:inherit;color:var(--ink);text-align:left;cursor:pointer;width:100%;flex:1}
+.fb-tile-main:hover{background:var(--g3)}
+.fb-tile-icon{display:flex}
+.fb-tile-main svg{width:38px;height:38px;stroke:var(--g1);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 38px}
+.fb-tile-main strong{font-size:1.1rem;line-height:1.25}
+.fb-tile-figure{font-size:1.9rem;font-weight:700;line-height:1.1;color:var(--g1);margin-top:2px}
+.fb-tile-sum{color:var(--mut);font-size:.98rem;line-height:1.35}
+.fb-tile-action{display:block;width:100%;min-height:44px;padding:11px 18px;border:0;border-top:1px solid var(--line);background:var(--g3);color:var(--g1);font:inherit;font-size:.95rem;font-weight:600;text-align:left;cursor:pointer}
+.fb-tile-action:hover{background:var(--mist);text-decoration:underline}
+.fb-app[data-fb-mode="einfach"] .fb-tile-main{min-height:170px;padding:20px}
+.fb-app[data-fb-mode="einfach"] .fb-tile-main strong{font-size:1.3rem}
+.fb-app[data-fb-mode="einfach"] .fb-tile-figure{font-size:2.4rem}
+.fb-app[data-fb-mode="einfach"] .fb-tile-sum{font-size:1.05rem}
+.fb-app[data-fb-mode="einfach"] .fb-tile-action{font-size:1.05rem;padding:16px 20px;min-height:72px}
+.fb-app[data-fb-mode="einfach"] .fb-tile-main svg{width:46px;height:46px;flex-basis:46px}
 
 /* Untere Navigation (nur Einfach-Stil) */
 .fb-bottom{display:none}
@@ -106,7 +114,7 @@
         .fb-app[data-fb-mode="einfach"]{padding-left:clamp(18px,3vw,48px);padding-right:clamp(18px,3vw,48px)}
 }
 @media(prefers-reduced-motion:reduce){
-        .fb-tile,.fb-bottom button{transition:none}
+        .fb-tile-main,.fb-tile-action,.fb-bottom button{transition:none}
 }
 
 /* Erfasser und Geräteblöcke: große Ziele */

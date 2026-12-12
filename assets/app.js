@@ -531,25 +531,63 @@
 
         /* ---------- Start ---------- */
         function viewStart() {
+                var cy = new Date().getFullYear();
+                var fields = state.fields || [], entries = state.entries || [], devices = state.devices || [],
+                        plans = state.plans || [];
+                var active = entries.filter(function (e) { return !e.voided_at; });
+                var yearEntries = active.filter(function (e) { return String(e.entry_date || '').slice(0, 4) === String(cy); });
+                var ha = fields.reduce(function (a, f) { return a + (parseFloat(f.area_ha) || 0); }, 0);
+                var planned = plans.filter(function (p) { return +p.year === cy; }).length;
+                var harvested = yearEntries.filter(function (e) { return e.type === 'ernte'; }).length;
+                var fertilized = yearEntries.filter(function (e) { return e.type === 'duengung'; }).length;
+                var due = devices.filter(function (d) {
+                        return d.maint_status === 'faellig' || d.maint_status === 'bald' || (d.insp && (d.insp.status === 'abgelaufen' || d.insp.status === 'bald'));
+                }).length;
+                var pending = (state.pending || []).length;
+                var licUntil = String(state.farm.license_until || '');
+                var lic = /^\d{4}-\d{2}-\d{2}/.test(licUntil) ? 'Lizenz gültig bis ' + fmtDate(licUntil.slice(0, 10)) : 'Lizenz nicht hinterlegt';
+                var w = canWrite(), ce = canEntry(), canNew = ce && !(state.offline && !getTok());
                 var tiles = isRecorder() ? [
-                        [ 'eintraege', 'Eintrag machen', 'Arbeit erfassen. Nur das Nötigste wird gefragt.', 'eintraege', 'new' ],
-                        [ 'eintraege', 'Einträge ansehen', 'Deine bisherigen Einträge und die der anderen.', 'eintraege' ],
-                        [ 'help', 'Hilfe', 'So geht’s in drei Schritten – auch ohne Netz.', 'hilfe', '', 'help' ]
+                        { tab: 'eintraege', title: 'Eintrag machen', figure: yearEntries.length, sum: 'Einträge in ' + cy, icon: 'eintraege', entry: true },
+                        { tab: 'eintraege', title: 'Einträge ansehen', figure: active.length, sum: 'Einträge gesamt', icon: 'eintraege' },
+                        { tab: 'help', title: 'Hilfe', figure: '3', sum: 'Schritte – auch ohne Netz', icon: 'hilfe', help: true }
                 ] : [
-                        [ 'eintraege', 'Einträge', 'Arbeiten und Beobachtungen erfassen.', 'eintraege' ],
-                        [ 'flaechen', 'Flächen', 'Flächen anlegen und auf der Karte sehen.', 'flaechen' ],
-                        [ 'planung', 'Planung', 'Kulturen über die Jahre planen.', 'planung' ],
-                        [ 'ertraege', 'Erträge', 'Ernten und Erträge vergleichen.', 'ertraege' ],
-                        [ 'stickstoff', 'Stickstoff', 'Düngung und Bedarf gegenüberstellen.', 'stickstoff' ],
-                        [ 'geraete', 'Geräte', 'Maschinen, Wartung und Prüfung.', 'geraete' ],
-                        [ 'export', 'Export', 'PDF, CSV und JSON für Kontrollen.', 'export' ],
-                        [ 'betrieb', 'Betrieb', 'Mitglieder, Zugänge und Einstellungen.', 'betrieb' ]
+                        { tab: 'eintraege', title: 'Einträge', figure: active.length, sum: yearEntries.length + ' in ' + cy + (pending ? ' · ' + pending + ' warten' : ''), icon: 'eintraege', action: canNew ? { act: 'new-entry', label: 'Eintrag anlegen' } : null },
+                        { tab: 'flaechen', title: 'Flächen', figure: fmtNum(ha, 1) + ' ha', sum: fields.length ? fields.length + (fields.length === 1 ? ' Fläche' : ' Flächen') : 'Noch keine Fläche', icon: 'flaechen', action: w ? { act: 'new-field', label: 'Fläche anlegen' } : null },
+                        { tab: 'planung', title: 'Planung', figure: planned, sum: 'Kulturen ' + cy, icon: 'planung', action: w ? { act: 'new-plan', label: 'Kultur planen' } : null },
+                        { tab: 'ertraege', title: 'Erträge', figure: harvested, sum: 'Ernten ' + cy, icon: 'ertraege' },
+                        { tab: 'stickstoff', title: 'Stickstoff', figure: fertilized, sum: 'Düngungen ' + cy, icon: 'stickstoff' },
+                        { tab: 'geraete', title: 'Geräte', figure: due, sum: due ? (due === 1 ? 'Wartung anstehend' : 'Wartungen anstehend') : (devices.length ? devices.length + ' Geräte · nichts fällig' : 'Noch keine Geräte'), icon: 'geraete', action: w ? { act: 'new-device', label: 'Gerät anlegen' } : null },
+                        { tab: 'export', title: 'Export', figure: active.length, sum: 'Einträge für PDF, CSV, JSON', icon: 'export' },
+                        { tab: 'betrieb', title: 'Betrieb', figure: (state.farm.members || 0) + ' / ' + (state.farm.clients || 0), sum: 'Benutzer / Geräte · ' + lic, icon: 'betrieb', action: (state.farm.role === 'owner' && !state.offline) ? { act: 'new-invite', label: 'Mitglied einladen' } : null },
+                        { tab: 'help', title: 'Hilfe', figure: '3', sum: 'Schritte – auch ohne Netz', icon: 'hilfe', help: true }
                 ];
-                function icon(k) { return '<svg viewBox="0 0 24 24" fill="none" style="stroke:#2f5d3a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ( { start: '', eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>', planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>', stickstoff: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>', geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>', export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>', hilfe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.2-1.5 2.5"/><path d="M12 17h.01"/>' }[ k ] || '' ) + '</svg>'; }
-                $('#fb-body').innerHTML = '<h2 class="fb-start-title">Willkommen bei ' + esc(state.farm.name) + '</h2><p class="fb-ahint">' + (isRecorder() ? 'Eintrag machen, Einträge ansehen oder Hilfe öffnen. Weitere Bereiche findest du unter „Mehr“.' : 'Wähle einen Bereich. Hilfe ist immer dabei.') + '</p><div class="fb-start' + (isRecorder() ? ' fb-start-recorder' : '') + '">' +
-                        tiles.map(function (t) { return '<button type="button" class="fb-tile" data-t="' + t[0] + '"' + (t[4] ? ' data-entry="1"' : '') + (t[5] === 'help' ? ' data-help="1"' : '') + '>' + icon(t[3]) + '<strong>' + esc(t[1]) + '</strong><small>' + esc(t[2]) + '</small></button>'; }).join('') + (isRecorder() ? '' : '<button type="button" class="fb-tile fb-tile-help" data-help="1">' + icon('hilfe') + '<strong>Hilfe</strong><small>So geht’s in drei Schritten – auch ohne Netz.</small></button>') + '</div>';
-                root.querySelectorAll('.fb-tile[data-t]').forEach(function (b) { if (b.dataset.help) { return; } b.onclick = function () { if (b.dataset.entry) { state.openEntry = true; } state.tab = b.dataset.t; render(); }; });
-                var h = root.querySelector('.fb-tile[data-help]'); if (h) { h.onclick = openHelp; }
+                function icon(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ( { start: '', eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>', planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>', stickstoff: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>', geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>', export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>', hilfe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.2-1.5 2.5"/><path d="M12 17h.01"/>' }[ k ] || '' ) + '</svg>'; }
+                function tile(t) {
+                        var action = t.action ? '<button type="button" class="fb-tile-action" data-act="' + t.action.act + '">+ ' + esc(t.action.label) + '</button>' : '';
+                        return '<div class="fb-tile"><button type="button" class="fb-tile-main" data-t="' + t.tab + '"' + (t.entry ? ' data-entry="1"' : '') + (t.help ? ' data-help="1"' : '') + '>' +
+                                '<span class="fb-tile-icon">' + icon(t.icon) + '</span><strong>' + esc(t.title) + '</strong>' +
+                                '<span class="fb-tile-figure">' + esc(String(t.figure)) + '</span><span class="fb-tile-sum">' + esc(t.sum) + '</span></button>' + action + '</div>';
+                }
+                $('#fb-body').innerHTML = '<h2 class="fb-start-title">Willkommen bei ' + esc(state.farm.name) + '</h2><p class="fb-ahint">' + (isRecorder() ? 'Eintrag machen, Einträge ansehen oder Hilfe öffnen. Weitere Bereiche findest du unter „Mehr“.' : 'Was steht an? Die Kacheln zeigen den Stand deines Betriebs.') + '</p><div class="fb-start' + (isRecorder() ? ' fb-start-recorder' : '') + '">' + tiles.map(tile).join('') + '</div>';
+                root.querySelectorAll('.fb-tile-main').forEach(function (b) {
+                        b.onclick = function () {
+                                if (b.dataset.help) { openHelp(); return; }
+                                if (b.dataset.entry) { state.openEntry = true; }
+                                state.tab = b.dataset.t; render();
+                        };
+                });
+                root.querySelectorAll('.fb-tile-action').forEach(function (b) {
+                        b.onclick = function () {
+                                var act = b.dataset.act;
+                                if (act === 'new-entry') { state.openEntry = true; state.tab = 'eintraege'; }
+                                else if (act === 'new-field') { state.openField = true; state.tab = 'flaechen'; }
+                                else if (act === 'new-device') { state.selDev = 0; state.openDevice = true; state.tab = 'geraete'; }
+                                else if (act === 'new-plan') { state.tab = 'planung'; }
+                                else if (act === 'new-invite') { state.focusInvite = true; state.tab = 'betrieb'; }
+                                render();
+                        };
+                });
         }
 
         /* ---------- Hilfe und Darstellung ---------- */
@@ -627,7 +665,7 @@
 			'<button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn del" id="f-del" style="display:none">' + fbIcon('trash') + '<span>Löschen</span></button></div>' +
 			'</div><div class="fb-col"><label>Import (GeoJSON oder Shapefile als .zip)</label><input type="file" id="f-imp" accept=".geojson,.json,.zip"></div></div>' : '';
 		$('#fb-body').innerHTML = '<div class="fb-col fb-above">' + list + '</div>' +
-			'<details class="fb-acc fb-newfield" id="fb-newfield"' + (state.fields.length ? '' : ' open') + '><summary>Neue Fläche</summary><div class="fb-accbody">' +
+			'<details class="fb-acc fb-newfield" id="fb-newfield"' + (state.fields.length && !state.openField ? '' : ' open') + '><summary>Neue Fläche</summary><div class="fb-accbody">' +
 			'<p><small>Polygon in der Karte einzeichnen oder ein Grundstück mit „Grundstück wählen“ oder per Rechtsklick übernehmen (Österreich), dann Daten ergänzen.</small></p>' +
 			mapbar + '<div id="fb-map" class="fb-map"></div>' + form + '</div></details>';
 		initMap(w);
@@ -635,6 +673,15 @@
 		if (nf) {
 			nf.addEventListener('toggle', function () { if (nf.open && map) setTimeout(function () { map.invalidateSize(); }, 0); });
 			if (nf.open && map) setTimeout(function () { map.invalidateSize(); }, 0);
+		}
+		if (state.openField) {
+			state.openField = false;
+			if (nf) {
+				nf.open = true;
+				nf.scrollIntoView({ behavior: 'smooth', block: 'start' });
+				var first = nf.querySelector('#f-name') || nf.querySelector('input,select');
+				if (first) first.focus();
+			}
 		}
 		$('#fb-flist').querySelectorAll('li').forEach(function (li) { li.onclick = function () { selectField(+li.dataset.id); }; });
 		if (w) {
@@ -960,6 +1007,15 @@
 			['e-devbox', 'e-optional'].forEach(function (id) { var el = $('#' + id); if (el) { mb.appendChild(el); } });
 			var saveBtn = $('#e-save');
 			if (saveBtn && saveBtn.parentNode) { saveBtn.parentNode.insertBefore(more, saveBtn); }
+		}
+		if (state.openEntry) {
+			var ne = $('#e-new');
+			if (ne) {
+				ne.open = true;
+				ne.scrollIntoView({ behavior: 'smooth', block: 'start' });
+				var first = ne.querySelector('input,select');
+				if (first) first.focus();
+			}
 		}
 		state.openEntry = false;
 		bindEfilter();
@@ -1552,8 +1608,13 @@
                         window.FeldbuchPrefs.renderModePicker($('#p-mode'), function (mode) { return api('/me/prefs', { method: 'POST', body: { mode: mode } }); });
                         window.FeldbuchPrefs.renderPicker($('#p-box'), function (key) { return api('/me/prefs', { method: 'POST', body: { scheme: key } }); });
                 }
-		if (!own) return;
+		if (!own) { state.focusInvite = false; return; }
 		memberList(); inviteList();
+		if (state.focusInvite) {
+			state.focusInvite = false;
+			var inv = $('#v-new');
+			if (inv) { inv.scrollIntoView({ behavior: 'smooth', block: 'center' }); inv.focus(); }
+		}
 		$('#v-new').onclick = function () {
 			var b = this; b.disabled = true;
 			api('/farms/' + state.farm.id + '/invites', { method: 'POST', body: { role: $('#v-role').value, days: +$('#v-days').value, single_use: $('#v-once').checked } }).then(function (r) {
@@ -1794,7 +1855,14 @@
 			(w ? '<button class="fb-btn sec" id="d-new">Neues Gerät</button>' : '') + '</div><div class="fb-col" style="flex:2 1 420px" id="d-form"></div></div>';
 		$('#fb-dlist').querySelectorAll('[data-id]').forEach(function (b) { b.onclick = function () { state.selDev = +b.dataset.id; viewDevices(); }; });
 		if (w) $('#d-new').onclick = function () { state.selDev = 0; viewDevices(); };
-		if (state.selDev !== null) deviceForm(state.selDev);
+		if (state.selDev !== null) {
+			deviceForm(state.selDev);
+			if (state.openDevice) {
+				state.openDevice = false;
+				var df = $('#d-form');
+				if (df) { df.scrollIntoView({ behavior: 'smooth', block: 'start' }); var first = df.querySelector('input,select'); if (first) first.focus(); }
+			}
+		}
 	}
 	function fmtD(s) { return s ? fmtDate(s) : ''; }
 	function deviceForm(id) {
