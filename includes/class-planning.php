@@ -23,10 +23,13 @@ class Feldbuch_Planning {
 	/* ---------- Planung ---------- */
 
 	private static function plan_out( $p ) {
+		$hy = $p->harvest_date ? (int) substr( $p->harvest_date, 0, 4 ) : 0;
+		$display_year = $hy > 0 ? $hy : (int) $p->plan_year;
 		return array(
 			'id'           => (int) $p->id,
 			'field_id'     => (int) $p->field_id,
-			'year'         => (int) $p->plan_year,
+			'year'         => $display_year,
+			'plan_year'    => (int) $p->plan_year,
 			'crop'         => $p->crop,
 			'variety'      => $p->variety,
 			'eppo_code'    => $p->eppo_code,
@@ -51,6 +54,13 @@ class Feldbuch_Planning {
 		$p    = $req->get_json_params() ?: $req->get_params();
 		$fid  = (int) ( $p['field_id'] ?? 0 );
 		$year = (int) ( $p['year'] ?? 0 );
+		$harvest_date = Feldbuch_REST::date_or_null( $p['harvest_date'] ?? '' );
+		if ( $harvest_date ) {
+			$hy = (int) substr( $harvest_date, 0, 4 );
+			if ( $hy >= 2000 && $hy <= 2100 ) {
+				$year = $hy;
+			}
+		}
 		if ( $year < 2000 || $year > 2100 ) {
 			return new WP_Error( 'feldbuch_year', 'Ungültiges Jahr.', array( 'status' => 400 ) );
 		}
@@ -69,7 +79,7 @@ class Feldbuch_Planning {
 			'variety'      => sanitize_text_field( (string) ( $p['variety'] ?? '' ) ),
 			'eppo_code'    => strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', (string) ( $p['eppo_code'] ?? '' ) ) ),
 			'sow_date'     => Feldbuch_REST::date_or_null( $p['sow_date'] ?? '' ),
-			'harvest_date' => Feldbuch_REST::date_or_null( $p['harvest_date'] ?? '' ),
+			'harvest_date' => $harvest_date,
 			'status'       => in_array( $p['status'] ?? '', self::STATUS, true ) ? $p['status'] : 'geplant',
 			'notes'        => sanitize_textarea_field( (string) ( $p['notes'] ?? '' ) ),
 		);

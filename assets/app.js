@@ -1009,7 +1009,7 @@
 		}
 		var sug = function () {
 			var ids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; }), c = $('#e-crop'), y = +($('#e-date').value || '').slice(0, 4);
-			var pc = ids.length === 1 ? planCrop(ids[0], y) : '';
+			var pc = ids.length === 1 ? planCropForEntry(ids[0], y) : '';
 			if (c.value === (c.dataset.sug || '')) c.value = '';
 			c.dataset.sug = pc; c.placeholder = pc ? 'Plan ' + y + ': ' + pc : '';
 			if (pc && !c.value) c.value = pc;
@@ -1022,7 +1022,7 @@
 			var code = eppoFor(crop);
 			var fc = root.querySelectorAll('.e-f:checked');
 			if (fc.length === 1 && (!$('#e-crop').value || $('#e-crop').value === (($('#e-crop').dataset.sug) || ''))) {
-				var pl = planOf(+fc[0].value, +($('#e-date').value || '').slice(0, 4))[0];
+				var pl = planForEntry(+fc[0].value, +($('#e-date').value || '').slice(0, 4));
 				if (pl && pl.eppo_code) code = pl.eppo_code;
 			}
 			if (el.value === '' || el.value === (el.dataset.auto || '')) { el.value = code; el.dataset.auto = code; }
@@ -1449,8 +1449,21 @@
 	function countryOpts(empty) {
 		return (empty ? '<option value="">wie Betrieb (' + esc(state.settings.country || 'AT') + ')</option>' : '') + Object.keys(COUNTRIES).map(function (c) { return '<option value="' + c + '">' + esc(COUNTRIES[c]) + '</option>'; }).join('');
 	}
-	function planOf(fid, y) { return state.plans.filter(function (p) { return p.field_id === fid && p.year === y; }); }
+	function planYear(p) { var y = p.harvest_date ? parseInt(String(p.harvest_date).slice(0, 4), 10) : 0; return y || p.year; }
+	function planOf(fid, y) { return state.plans.filter(function (p) { return p.field_id === fid && planYear(p) === y; }); }
 	function planCrop(fid, y) { var p = planOf(fid, y)[0]; return p ? p.crop : ''; }
+	function planForEntry(fid, y) {
+		var p = planOf(fid, y)[0];
+		if (!p) {
+			p = state.plans.filter(function (x) {
+				var sy = x.sow_date ? parseInt(String(x.sow_date).slice(0, 4), 10) : 0;
+				var py = x.plan_year || x.year;
+				return x.field_id === fid && (py === y || sy === y);
+			})[0];
+		}
+		return p || null;
+	}
+	function planCropForEntry(fid, y) { var p = planForEntry(fid, y); return p ? p.crop : ''; }
 	function viewPlan() {
 		var w = canWrite(), y0 = state.planFrom, years = [y0, y0 + 1, y0 + 2, y0 + 3, y0 + 4], cy = new Date().getFullYear();
 		var head = '<tr><th>Fläche</th>' + years.map(function (y) { return '<th' + (y === cy ? ' class="fb-cur"' : '') + '>' + y + '</th>'; }).join('') + '</tr>';
@@ -1462,7 +1475,7 @@
 				return '<td class="fb-cell" data-f="' + f.id + '" data-y="' + y + '">' + inner + '</td>';
 			}).join('') + '</tr>';
 		}).join('') || '<tr><td colspan="6">Zuerst Flächen anlegen.</td></tr>';
-		$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-base"><button type="button" id="p-prev">‹ früher</button><button type="button" id="p-next">später ›</button></div><small>Fruchtfolge über 5 Jahre. Klick auf ein Feld, um die Kultur zu planen. Hinweise zu Selbstfolge sind allgemein, Vorgaben je Land und Programm prüfen.</small></div>' +
+		$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-base"><button type="button" id="p-prev">‹ früher</button><button type="button" id="p-next">später ›</button></div><small>Fruchtfolge über 5 Jahre. Die Spalte ist das Erntejahr; die Aussaat kann im Vorjahr liegen. Klick auf ein Feld, um die Kultur zu planen. Hinweise zu Selbstfolge sind allgemein, Vorgaben je Land und Programm prüfen.</small></div>' +
 			'<div style="overflow:auto"><table class="fb-table fb-plan"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div><div id="p-form"></div>';
 		$('#p-prev').onclick = function () { state.planFrom--; viewPlan(); };
 		$('#p-next').onclick = function () { state.planFrom++; viewPlan(); };
@@ -1488,7 +1501,8 @@
 		var sv = $('#p-save'); if (!sv) return;
 		var fin = function () { state.selPlan = null; load(); };
 		sv.onclick = function () {
-			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { plan_id: p.id || 0, field_id: fid, year: y, crop: $('#p-crop').value, variety: $('#p-var').value, eppo_code: $('#p-eppo').value, sow_date: $('#p-sow').value, harvest_date: $('#p-har').value, status: $('#p-st').value, notes: $('#p-notes').value }, busy: { button: sv, text: 'Speichern …' } }).then(fin).catch(function (e) { msg(e.message, true); });
+			var har = $('#p-har').value, saveYear = har ? (parseInt(har.slice(0, 4), 10) || y) : y;
+			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { plan_id: p.id || 0, field_id: fid, year: saveYear, crop: $('#p-crop').value, variety: $('#p-var').value, eppo_code: $('#p-eppo').value, sow_date: $('#p-sow').value, harvest_date: har, status: $('#p-st').value, notes: $('#p-notes').value }, busy: { button: sv, text: 'Speichern …' } }).then(fin).catch(function (e) { msg(e.message, true); });
 		};
 		$('#p-close').onclick = function () { state.selPlan = null; $('#p-form').innerHTML = ''; };
 		var dl = $('#p-del'); if (dl) dl.onclick = function () { if (confirm('Planung löschen?')) api('/farms/' + state.farm.id + '/plans/' + p.id, { method: 'DELETE' }).then(fin); };
