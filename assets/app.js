@@ -929,6 +929,7 @@
 	function viewEntries() {
 		var offlineNoToken = state.offline && !getTok();
 		var w = canEntry() && !offlineNoToken;
+		var dc = deviceChoices();
 		state.corr = null;
 		state.capture = null;
 		var form = w ? '<details class="fb-acc" id="e-new"' + ((!state.entries.length || state.openEntry) ? ' open' : '') + '><summary>+ Neuer Eintrag</summary><div id="e-corr" class="fb-msg" style="display:none;grid-column:1/-1;margin-top:14px"></div><div class="fb-accbody fb-eform">' +
@@ -941,7 +942,7 @@
 			'<div class="fb-grid2"><div><label>BBCH-Stadium</label><input id="e-bbch" inputmode="numeric" maxlength="3"></div></div>' +
 			'<div class="fb-ahint">Pflicht seit 1.1.2026: Zulassungsnummer und EPPO-Code. BBCH-Stadium nur, wenn das Mittel dafür Einschränkungen hat (z. B. Bienenschutz). Die Uhrzeit der Maßnahme ist bei allen Tätigkeiten optional. Der EPPO-Code wird aus der Kultur vorgeschlagen, bitte prüfen (<a href="https://gd.eppo.int" target="_blank" rel="noopener">gd.eppo.int</a>). Die Lage der Fläche wird automatisch gespeichert.</div></div></div>' +
 			'<div class="fb-grid2 fb-mid"><div id="e-amtbox"><label>Menge</label><input id="e-amt" inputmode="decimal"><label>Einheit</label><select id="e-unit"></select></div>' +
-			'<div id="e-devbox"><label>Gerät (optional)</label><select id="e-dev"><option value="">kein Gerät</option>' + state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('') + (isRecorder() || state.offline ? '' : '<option value="__new">Neues Gerät anlegen …</option>') + '</select>' +
+			'<div id="e-devbox"><label>Gerät (optional)</label><select id="e-dev"><option value="">kein Gerät</option>' + dc.pairs.map(function (p) { return '<option value="pair:' + p.main.id + ':' + p.second.id + '">' + esc('Verschränkung: ' + p.second.name + ' + ' + p.main.name) + '</option>'; }).join('') + dc.singles.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name + (d.linked_id ? ' (Verbindung fehlt)' : '')) + '</option>'; }).join('') + (isRecorder() || state.offline ? '' : '<option value="__new">Neues Gerät anlegen …</option>') + '</select>' +
 			'<div id="e-dev2box" style="display:none"><label>Verbunden mit (z. B. Traktor)</label><select id="e-dev2"></select></div>' +
 			'<div id="e-newdev" style="display:none"><label>Name des neuen Geräts</label><input id="e-devname"><label>Art</label><select id="e-devkind">' + opt(DKINDS) + '</select></div>' +
 			'<label>Betriebsstunden</label><input id="e-hours" inputmode="decimal"></div></div>' +
@@ -979,12 +980,17 @@
 			assistLinks();
 		};
 		$('#e-dev').onchange = function () {
-			$('#e-newdev').style.display = this.value === '__new' ? '' : 'none';
-			var d = state.devices.filter(function (x) { return String(x.id) === this.value; }, this)[0], box = $('#e-dev2box'), sel = $('#e-dev2');
+			var v = this.value;
+			$('#e-newdev').style.display = v === '__new' ? '' : 'none';
+			var box = $('#e-dev2box'), sel = $('#e-dev2');
+			if (!v || v === '__new' || v.indexOf('pair:') === 0) { box.style.display = 'none'; return; }
+			var d = state.devices.filter(function (x) { return String(x.id) === v; }, this)[0];
 			if (!d) { box.style.display = 'none'; return; }
-			sel.innerHTML = '<option value="">kein zweites Gerät</option>' + state.devices.filter(function (x) { return x.id !== d.id; }).map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '</option>'; }).join('');
-			sel.value = d.linked_id ? String(d.linked_id) : '';
-			box.style.display = state.devices.length > 1 ? '' : 'none';
+			var linked = deviceChoices().linked;
+			var opts = state.devices.filter(function (x) { return x.id !== d.id && !linked[x.id]; });
+			sel.innerHTML = '<option value="">kein zweites Gerät</option>' + opts.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '</option>'; }).join('');
+			sel.value = '';
+			box.style.display = opts.length ? '' : 'none';
 		};
 		typ.onchange();
 		var locBtn = $('#e-loc');
@@ -1156,7 +1162,7 @@
 		if ($('#e-amtbox').style.display !== 'none') { set('e-amt', e.amount_per_ha); if (e.unit) set('e-unit', e.unit); }
 		set('e-crop', e.crop); set('e-reason', e.reason); set('e-op', e.operator); set('e-wx', e.weather); set('e-notes', e.notes); set('e-hours', e.hours);
 		set('e-eppo', e.eppo_code); set('e-bbch', e.bbch); set('e-time', e.entry_time); var te = $('#e-time'); if (te) te.dataset.auto = ''; if (e.app_type) set('e-apptype', e.app_type);
-		if (e.device_id) { set('e-dev', String(e.device_id)); $('#e-dev').onchange(); if (e.device2_id) set('e-dev2', String(e.device2_id)); }
+		if (e.device_id) setEntryDevices(e.device_id, e.device2_id);
 		state.corr = e;
 		var bn = $('#e-corr');
 		bn.style.display = ''; bn.innerHTML = 'Berichtigung zu Eintrag vom ' + esc(fmtDate(e.entry_date)) + ' (' + esc(e.field_name) + (e.product ? ', ' + esc(e.product) : '') + '). Nach dem Speichern wird der alte Eintrag ausgegraut. <a href="#" id="e-corr-x">Abbrechen</a>';
@@ -1351,7 +1357,16 @@
 		if (!common.crop) delete common.crop;
 		if ($('#e-psx2').style.display !== 'none') { common.eppo_code = $('#e-eppo').value; common.bbch = $('#e-bbch').value; common.app_type = $('#e-apptype').value; }
 		var dv = $('#e-dev').value;
-		if (dv === '__new') { common.device_name = $('#e-devname').value; common.device_kind = $('#e-devkind').value; } else if (dv) { common.device_id = +dv; if ($('#e-dev2')) common.device2_id = +($('#e-dev2').value || 0); }
+		if (dv === '__new') {
+			common.device_name = $('#e-devname').value; common.device_kind = $('#e-devkind').value;
+		} else if (dv.indexOf('pair:') === 0) {
+			var pp = dv.split(':');
+			common.device_id = +pp[1];
+			common.device2_id = +pp[2];
+		} else if (dv) {
+			common.device_id = +dv;
+			if ($('#e-dev2')) common.device2_id = +($('#e-dev2').value || 0);
+		}
 		common.hours = $('#e-hours').value;
 		if (state.corr) {
 			if (!navigator.onLine || state.offline) { msg('Berichtigungen sind offline nicht möglich.', true); return; }
@@ -1665,6 +1680,59 @@
 			}
 		});
 		return groups;
+	}
+	function deviceChoices() {
+		var byId = {};
+		state.devices.forEach(function (d) { byId[d.id] = d; });
+		var pairs = [], linked = {}, seen = {};
+		state.devices.forEach(function (d) {
+			var t = d.linked_id ? byId[d.linked_id] : null;
+			if (!t || t.id === d.id || t.archived) { return; }
+			var k = [d.id, t.id].sort(function (a, b) { return a - b; }).join(':');
+			if (seen[k]) { return; }
+			seen[k] = 1;
+			pairs.push({ main: d, second: t });
+			linked[d.id] = true;
+			linked[t.id] = true;
+		});
+		return { pairs: pairs, singles: state.devices.filter(function (d) { return !linked[d.id]; }), linked: linked };
+	}
+	function setEntryDevices(main, second) {
+		var sel = $('#e-dev'); if (!sel) return;
+		main = +main || 0; second = +second || 0;
+		if (!main) { sel.value = ''; sel.onchange(); return; }
+		var dc = deviceChoices(), pair = null;
+		if (second) {
+			pair = dc.pairs.filter(function (p) {
+				return p.main.id === main && p.second.id === second;
+			})[0];
+			if (!pair) {
+				var a = state.devices.filter(function (x) { return x.id === main; })[0];
+				var b = state.devices.filter(function (x) { return x.id === second; })[0];
+				if (a && b) {
+					var key = 'pair:' + main + ':' + second;
+					if (!sel.querySelector('option[value="' + key + '"]')) {
+						var o = document.createElement('option');
+						o.value = key;
+						o.textContent = 'Verschränkung: ' + b.name + ' + ' + a.name;
+						sel.appendChild(o);
+					}
+					sel.value = key; sel.onchange(); return;
+				}
+			}
+		}
+		if (pair) { sel.value = 'pair:' + pair.main.id + ':' + pair.second.id; sel.onchange(); return; }
+		// Bei Berichtigungen gilt die gespeicherte Zuordnung, nicht die heutige Verbindung.
+		if (!sel.querySelector('option[value="' + main + '"]')) {
+			var d = state.devices.filter(function (x) { return x.id === main; })[0];
+			if (d) {
+				var single = document.createElement('option');
+				single.value = String(main); single.textContent = d.name;
+				sel.appendChild(single);
+			}
+		}
+		sel.value = String(main); sel.onchange();
+		if (second) { var s2 = $('#e-dev2'); if (s2) s2.value = String(second); }
 	}
 	function viewDevices() {
 		var w = canWrite(), groups = deviceGroups();
