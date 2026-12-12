@@ -55,7 +55,7 @@ Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-
 ## 1.0.0 – Free-Grenzen pro Betrieb und Gerätezuordnung
 
 - **Free-Plan pro Betrieb:** 1 Benutzer, 2 aktive Gerätezugänge und 3 Plätze (Benutzer plus Geräte). Die Grenzen gelten serverseitig bei Einladung, Beitritt, Mitgliederverwaltung, Geräteeinrichtung und Geräteregistrierung. Zählung und Vergabe des letzten Platzes laufen je Betrieb unter einem Datenbank-Lock.
-- **Portal-Modus:** In Einstellungen → agridoc einschaltbar. Ohne Portal-Modus (eigene Installation) bleiben die Grenzen aus.
+- **Portal-Modus:** Für agridoc.help in Einstellungen → agridoc einschalten. Ohne Portal-Modus (eigene Installation) bleiben die Grenzen aus.
 - **Gerätezuordnung:** `client.farm_id` ordnet jeden Gerätezugang genau einem Betrieb zu. Einrichtungsschlüssel merken sich den Betrieb; die Geräteliste zeigt nur Geräte dieses Betriebs. Bei mehreren Mitgliedschaften zählt ein Gerät für den Betrieb, in dem es eingerichtet wurde.
 - **Vorhandene Zugänge:** Geräte ohne Betrieb werden beim Update einmalig dem ersten Betrieb des Benutzers zugeordnet (Inhaber zuerst). Sie bleiben nutzbar; die Free-Grenze gilt danach für neue Geräte.
 - **Anzeige:** Startseite und Betrieb zeigen Benutzer- und Gerätezähler. Volle Aktionen sind gesperrt und nennen die Free-Grenze.
