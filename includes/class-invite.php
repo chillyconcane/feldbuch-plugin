@@ -58,6 +58,9 @@ class Feldbuch_Invite {
 		if ( $days < 1 || $days > self::MAX_DAYS ) {
 			return new WP_Error( 'feldbuch_invite_days', 'Eine Einladung gilt höchstens ' . self::MAX_DAYS . ' Tage.', array( 'status' => 400 ) );
 		}
+		if ( ! Feldbuch_Platform::can_add_user( $farm_id ) ) {
+			return new WP_Error( 'feldbuch_limit_user', Feldbuch_Platform::user_limit_message( $farm_id ), array( 'status' => 409 ) );
+		}
 		$app = Feldbuch_Access::app_url();
 		if ( ! $app ) {
 			return new WP_Error( 'feldbuch_invite_page', 'Es gibt keine Seite mit dem Feldbuch-Shortcode.', array( 'status' => 409 ) );
@@ -189,26 +192,34 @@ class Feldbuch_Invite {
 		}
 		$uid  = get_current_user_id();
 		$farm = (int) $inv->farm_id;
-		if ( null !== Feldbuch_DB::role( $farm, $uid ) ) {
-			return array( 'ok' => true, 'already' => true, 'farm_id' => $farm );
-		}
-		// Nutzung atomar zählen: Einmal-Einladungen gehen nur genau einmal.
-		$n = $wpdb->query(
-			$wpdb->prepare(
-				'UPDATE ' . self::tbl() . ' SET used_count=used_count+1 WHERE id=%d AND revoked_at IS NULL AND expires_at>%s AND (single_use=0 OR used_count=0)',
-				(int) $inv->id,
-				gmdate( 'Y-m-d H:i:s' )
-			)
+		return Feldbuch_Platform::with_lock(
+			$farm,
+			function () use ( $wpdb, $inv, $uid, $farm ) {
+				if ( null !== Feldbuch_DB::role( $farm, $uid ) ) {
+					return array( 'ok' => true, 'already' => true, 'farm_id' => $farm );
+				}
+				if ( ! Feldbuch_Platform::can_add_user( $farm ) ) {
+					return new WP_Error( 'feldbuch_limit_user', Feldbuch_Platform::user_limit_message( $farm ), array( 'status' => 409 ) );
+				}
+				// Nutzung atomar zählen: Einmal-Einladungen gehen nur genau einmal.
+				$n = $wpdb->query(
+					$wpdb->prepare(
+						'UPDATE ' . self::tbl() . ' SET used_count=used_count+1 WHERE id=%d AND revoked_at IS NULL AND expires_at>%s AND (single_use=0 OR used_count=0)',
+						(int) $inv->id,
+						gmdate( 'Y-m-d H:i:s' )
+					)
+				);
+				if ( 1 !== (int) $n ) {
+					return self::bad();
+				}
+				$role = in_array( $inv->role, array( 'worker', 'viewer', 'owner', 'recorder' ), true ) ? $inv->role : 'viewer';
+				Feldbuch_DB::add_member( $farm, $uid, $role );
+				if ( 'recorder' === $role && '' === (string) get_user_meta( $uid, 'feldbuch_mode', true ) ) {
+					update_user_meta( $uid, 'feldbuch_mode', 'einfach' );
+				}
+				return array( 'ok' => true, 'already' => false, 'farm_id' => $farm );
+			}
 		);
-		if ( 1 !== (int) $n ) {
-			return self::bad();
-		}
-		$role = in_array( $inv->role, array( 'worker', 'viewer', 'owner', 'recorder' ), true ) ? $inv->role : 'viewer';
-		Feldbuch_DB::add_member( $farm, $uid, $role );
-		if ( 'recorder' === $role && '' === (string) get_user_meta( $uid, 'feldbuch_mode', true ) ) {
-			update_user_meta( $uid, 'feldbuch_mode', 'einfach' );
-		}
-		return array( 'ok' => true, 'already' => false, 'farm_id' => $farm );
 	}
 
 	/** Neues Konto nur mit gültiger Einladung. Die allgemeine WordPress-Registrierung bleibt aus. */

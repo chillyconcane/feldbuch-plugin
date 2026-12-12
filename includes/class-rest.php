@@ -105,11 +105,19 @@ class Feldbuch_REST {
 	public static function farms_list() {
 		$out = array();
 		foreach ( Feldbuch_DB::farms_of_user( get_current_user_id() ) as $f ) {
-			$out[] = array(
+			$limits = Feldbuch_Platform::limits( (int) $f->id );
+			$out[]  = array(
 				'id'             => (int) $f->id,
 				'name'           => $f->name,
 				'betriebsnummer' => $f->betriebsnummer,
 				'role'           => $f->role,
+				'plan'           => Feldbuch_Platform::plan( (int) $f->id ),
+				'members'        => Feldbuch_Platform::user_count( (int) $f->id ),
+				'clients'        => Feldbuch_Platform::client_count( (int) $f->id ),
+				'seats'          => Feldbuch_Platform::seat_count( (int) $f->id ),
+				'max_users'      => (int) $limits['max_users'],
+				'max_clients'    => (int) $limits['max_clients'],
+				'max_seats'      => (int) $limits['max_seats'],
 			);
 		}
 		return $out;
@@ -139,11 +147,18 @@ class Feldbuch_REST {
 	}
 
 	public static function member_add( $req ) {
+		$farm_id = (int) $req['id'];
+		if ( ! Feldbuch_Platform::can_add_user( $farm_id ) ) {
+			return new WP_Error( 'feldbuch_limit_user', Feldbuch_Platform::user_limit_message( $farm_id ), array( 'status' => 409 ) );
+		}
 		$email = sanitize_email( (string) $req->get_param( 'email' ) );
 		$user  = $email ? get_user_by( 'email', $email ) : false;
 		if ( $user ) {
 			$role = in_array( (string) $req->get_param( 'role' ), array( 'worker', 'viewer', 'recorder' ), true ) ? (string) $req->get_param( 'role' ) : 'worker';
-			Feldbuch_DB::add_member( (int) $req['id'], $user->ID, $role );
+			$res  = Feldbuch_Platform::add_member( $farm_id, $user->ID, $role );
+			if ( is_wp_error( $res ) ) {
+				return $res;
+			}
 		}
 		// Immer dieselbe Antwort: sie verrät nicht, ob die Adresse registriert ist.
 		return array( 'ok' => true, 'message' => 'Falls zu dieser Adresse ein Konto besteht, wurde die Person hinzugefügt.' );

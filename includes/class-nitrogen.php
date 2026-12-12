@@ -62,7 +62,7 @@ class Feldbuch_Nitrogen {
 			)
 		);
 		$plans = array();
-		foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT field_id, crop FROM ' . Feldbuch_DB::t( 'plan' ) . ' WHERE farm_id=%d AND plan_year=%d ORDER BY id', $farm, $year ) ) as $p ) {
+		foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT field_id, crop FROM ' . Feldbuch_DB::t( 'plan' ) . ' WHERE farm_id=%d AND COALESCE(YEAR(harvest_date), plan_year)=%d ORDER BY id', $farm, $year ) ) as $p ) {
 			$plans[ (int) $p->field_id ] = $p->crop;
 		}
 		$rows = array();

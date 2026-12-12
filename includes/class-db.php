@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Feldbuch_DB {
 
-	const DB_VERSION = '15';
+	const DB_VERSION = '16';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -44,6 +44,9 @@ class Feldbuch_DB {
 			if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . self::t( 'entry' ) . ' LIKE %s', $col ) ) ) {
 				return false;
 			}
+		}
+		if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . self::t( 'client' ) . ' LIKE %s', 'farm_id' ) ) ) {
+			return false;
 		}
 		$idx = $wpdb->get_var( $wpdb->prepare( 'SHOW INDEX FROM ' . self::t( 'entry' ) . ' WHERE Key_name = %s', 'farm_client_uuid' ) );
 		return (bool) $idx;
@@ -95,6 +98,7 @@ class Feldbuch_DB {
 		dbDelta( 'CREATE TABLE ' . self::t( 'client' ) . " (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			user_id BIGINT UNSIGNED NOT NULL,
+			farm_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			name VARCHAR(80) NOT NULL DEFAULT '',
 			token_hash CHAR(64) NOT NULL,
 			platform VARCHAR(20) NOT NULL DEFAULT '',
@@ -103,7 +107,8 @@ class Feldbuch_DB {
 			revoked_at DATETIME NULL DEFAULT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY token_hash (token_hash),
-			KEY user_id (user_id)
+			KEY user_id (user_id),
+			KEY farm_id (farm_id)
 		) $c;" );
 
 		dbDelta( 'CREATE TABLE ' . self::t( 'field' ) . " (
@@ -285,6 +290,7 @@ class Feldbuch_DB {
 
 		self::backfill_uuids();
 		self::backfill_idents();
+		self::backfill_client_farms();
 		Feldbuch_Identity::install_id();
 	}
 
@@ -296,6 +302,18 @@ class Feldbuch_DB {
 			$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::t( 'farm_ident' ) . " WHERE farm_id=%d AND country=%s AND kind='betriebsnr'", $f->farm_id, $f->cc ) );
 			if ( 1 === count( $ids ) ) {
 				$wpdb->update( self::t( 'field' ), array( 'ident_id' => (int) $ids[0] ), array( 'id' => (int) $f->id ) );
+			}
+		}
+	}
+
+	/** Bestehende Gerätezugänge bekommen den ersten Betrieb des Benutzers, damit die Free-Zählung eindeutig ist. */
+	private static function backfill_client_farms() {
+		global $wpdb;
+		$rows = $wpdb->get_results( 'SELECT id,user_id FROM ' . self::t( 'client' ) . ' WHERE farm_id=0' );
+		foreach ( (array) $rows as $row ) {
+			$farm_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT farm_id FROM ' . self::t( 'farm_user' ) . ' WHERE user_id=%d ORDER BY CASE WHEN role=%s THEN 0 ELSE 1 END, farm_id LIMIT 1', (int) $row->user_id, 'owner' ) );
+			if ( $farm_id ) {
+				$wpdb->update( self::t( 'client' ), array( 'farm_id' => $farm_id ), array( 'id' => (int) $row->id ) );
 			}
 		}
 	}
@@ -467,6 +485,18 @@ class Feldbuch_DB {
 			$c[ $tbl ] = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( $tbl ) . ' WHERE farm_id=%d', $farm_id ) );
 		}
 		return $c;
+	}
+
+	/** Anzahl der Mitglieder eines Betriebs. */
+	public static function member_count( $farm_id ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( 'farm_user' ) . ' WHERE farm_id=%d', (int) $farm_id ) );
+	}
+
+	/** Anzahl aktiver, nicht widerrufener Gerätezugänge eines Betriebs. */
+	public static function client_count( $farm_id ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( 'client' ) . ' WHERE farm_id=%d AND revoked_at IS NULL', (int) $farm_id ) );
 	}
 
 	/** Aktive Grundstückszuordnungen einer Fläche: array( array( 'id' =>, 'kg' =>, 'gnr' => ) ). */

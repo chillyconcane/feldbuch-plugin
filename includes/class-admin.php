@@ -46,8 +46,8 @@ class Feldbuch_Admin {
 						$res = Feldbuch_DB::set_role( $fid, $user->ID, $role );
 						$msg = is_wp_error( $res ) ? $res->get_error_message() : 'Rolle geändert.';
 					} elseif ( in_array( $role, array( 'owner', 'worker', 'viewer', 'recorder' ), true ) ) {
-						Feldbuch_DB::add_member( $fid, $user->ID, $role );
-						$msg = 'Mitglied zugeordnet.';
+						$res = Feldbuch_Platform::add_member( $fid, $user->ID, $role );
+						$msg = is_wp_error( $res ) ? $res->get_error_message() : 'Mitglied zugeordnet.';
 					}
 				} elseif ( 'remove' === $act ) {
 					$res = Feldbuch_DB::remove_member( $fid, (int) ( $_POST['user_id'] ?? 0 ) );
@@ -57,6 +57,7 @@ class Feldbuch_Admin {
 		}
 		if ( isset( $_POST['feldbuch_admin'] ) && check_admin_referer( 'feldbuch_admin' ) ) {
 			update_option( 'feldbuch_allow_signup', empty( $_POST['allow_signup'] ) ? 0 : 1 );
+			update_option( Feldbuch_Platform::OPTION, empty( $_POST['portal'] ) ? 0 : 1 );
 			update_option( 'feldbuch_url_imprint', esc_url_raw( wp_unslash( $_POST['url_imprint'] ?? '' ) ) );
 			update_option( 'feldbuch_url_privacy', esc_url_raw( wp_unslash( $_POST['url_privacy'] ?? '' ) ) );
 			$help = esc_url_raw( wp_unslash( $_POST['url_help'] ?? '' ) );
@@ -84,8 +85,12 @@ class Feldbuch_Admin {
 				$email = sanitize_email( wp_unslash( $_POST['owner_email'] ?? '' ) );
 				$user  = $email ? get_user_by( 'email', $email ) : wp_get_current_user();
 				if ( $user ) {
-					$res = Feldbuch_DB::create_farm( $user->ID, $name, sanitize_text_field( wp_unslash( $_POST['betriebsnummer'] ?? '' ) ) );
-					$msg = is_wp_error( $res ) ? $res->get_error_message() : 'Betrieb angelegt.';
+					if ( Feldbuch_Platform::enabled() && Feldbuch_Platform::primary_farm( $user->ID ) ) {
+						$msg = 'Dieser Benutzer hat bereits einen Betrieb. Im Portal gilt ein Betrieb je Benutzer.';
+					} else {
+						$res = Feldbuch_DB::create_farm( $user->ID, $name, sanitize_text_field( wp_unslash( $_POST['betriebsnummer'] ?? '' ) ) );
+						$msg = is_wp_error( $res ) ? $res->get_error_message() : 'Betrieb angelegt.';
+					}
 				} else {
 					$msg = 'Benutzer nicht gefunden.';
 				}
@@ -124,6 +129,8 @@ class Feldbuch_Admin {
 				<h2>Community-Betrieb</h2>
 				<label><input type="checkbox" name="allow_signup" value="1" <?php checked( get_option( 'feldbuch_allow_signup', 0 ) ); ?>>
 					Angemeldete Benutzer dürfen selbst einen Betrieb anlegen (zentrale Installation für viele kleine Betriebe)</label>
+				<p><label><input type="checkbox" name="portal" value="1" <?php checked( get_option( Feldbuch_Platform::OPTION, 0 ) ); ?>>
+					Portal-Modus: Free-Grenzen pro Betrieb (1 Benutzer, 2 verbundene Geräte, 3 Plätze)</label></p>
 				<h2>Zeitangaben</h2>
 				<table class="form-table">
 					<tr><th>Hinweis nach … Tagen</th><td><input name="late_days" type="number" min="0" max="365" step="1" class="small-text" value="<?php echo esc_attr( Feldbuch_Entry_Time::late_days() ); ?>">
@@ -147,13 +154,17 @@ class Feldbuch_Admin {
 				<?php submit_button(); ?>
 			</form>
 			<h2>Betriebe</h2>
-			<table class="widefat striped"><thead><tr><th>Name</th><th>Betriebsnr.</th><th>Flächen</th><th>Mitglieder</th><th></th></tr></thead><tbody>
+			<table class="widefat striped"><thead><tr><th>Name</th><th>Betriebsnr.</th><th>Flächen</th><th>Benutzer / Geräte</th><th></th></tr></thead><tbody>
 			<?php
 			foreach ( $farms as $f ) :
 				$cnt = Feldbuch_DB::farm_counts( (int) $f->id );
 				$msg_del = sprintf( 'Betrieb "%s" mit %d Flächen, %d Einträgen, %d Geräten und %d Plänen endgültig löschen? Das kann nicht rückgängig gemacht werden.', $f->name, $cnt['field'], $cnt['entry'], $cnt['device'], $cnt['plan'] );
 				?>
 				<tr><td><?php echo esc_html( $f->name ); ?></td><td><?php echo esc_html( $f->betriebsnummer ); ?></td><td><?php echo (int) $f->fields; ?></td>
+							<td><?php
+							$lim = Feldbuch_Platform::limits( (int) $f->id );
+							echo esc_html( Feldbuch_Platform::user_count( (int) $f->id ) . ' / ' . ( $lim['max_users'] ? (int) $lim['max_users'] : '∞' ) . ' · ' . Feldbuch_Platform::client_count( (int) $f->id ) . ' / ' . ( $lim['max_clients'] ? (int) $lim['max_clients'] : '∞' ) );
+							?></td>
 				<td>
 					<?php foreach ( Feldbuch_DB::members( (int) $f->id ) as $m ) : ?>
 						<form method="post" style="margin:0 0 4px"><?php wp_nonce_field( 'feldbuch_farm' ); ?>

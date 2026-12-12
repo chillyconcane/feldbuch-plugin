@@ -531,25 +531,64 @@
 
         /* ---------- Start ---------- */
         function viewStart() {
+                var cy = new Date().getFullYear();
+                var fields = state.fields || [], entries = state.entries || [], devices = state.devices || [],
+                        plans = state.plans || [];
+                var active = entries.filter(function (e) { return !e.voided_at; });
+                var yearEntries = active.filter(function (e) { return String(e.entry_date || '').slice(0, 4) === String(cy); });
+                var ha = fields.reduce(function (a, f) { return a + (parseFloat(f.area_ha) || 0); }, 0);
+                var planned = plans.filter(function (p) { return +p.year === cy; }).length;
+                var harvested = yearEntries.filter(function (e) { return e.type === 'ernte'; }).length;
+                var fertilized = yearEntries.filter(function (e) { return e.type === 'duengung'; }).length;
+                var due = devices.filter(function (d) {
+                        return d.maint_status === 'faellig' || d.maint_status === 'bald' || (d.insp && (d.insp.status === 'abgelaufen' || d.insp.status === 'bald'));
+                }).length;
+                var pending = (state.pending || []).length;
+                var mem = +state.farm.members || 0, cli = +state.farm.clients || 0;
+                var mu = +state.farm.max_users || 0, mc = +state.farm.max_clients || 0;
+                var seatSum = (mu ? mem + '/' + mu + ' Benutzer' : 'Benutzer') + ' · ' + (mc ? cli + '/' + mc + ' Geräte' : 'Geräte');
+                var w = canWrite(), ce = canEntry(), canNew = ce && !(state.offline && !getTok());
                 var tiles = isRecorder() ? [
-                        [ 'eintraege', 'Eintrag machen', 'Arbeit erfassen. Nur das Nötigste wird gefragt.', 'eintraege', 'new' ],
-                        [ 'eintraege', 'Einträge ansehen', 'Deine bisherigen Einträge und die der anderen.', 'eintraege' ],
-                        [ 'help', 'Hilfe', 'So geht’s in drei Schritten – auch ohne Netz.', 'hilfe', '', 'help' ]
+                        { tab: 'eintraege', title: 'Eintrag machen', figure: yearEntries.length, sum: 'Einträge in ' + cy, icon: 'eintraege', entry: true },
+                        { tab: 'eintraege', title: 'Einträge ansehen', figure: active.length, sum: 'Einträge gesamt', icon: 'eintraege' },
+                        { tab: 'help', title: 'Hilfe', figure: '3', sum: 'Schritte – auch ohne Netz', icon: 'hilfe', help: true }
                 ] : [
-                        [ 'eintraege', 'Einträge', 'Arbeiten und Beobachtungen erfassen.', 'eintraege' ],
-                        [ 'flaechen', 'Flächen', 'Flächen anlegen und auf der Karte sehen.', 'flaechen' ],
-                        [ 'planung', 'Planung', 'Kulturen über die Jahre planen.', 'planung' ],
-                        [ 'ertraege', 'Erträge', 'Ernten und Erträge vergleichen.', 'ertraege' ],
-                        [ 'stickstoff', 'Stickstoff', 'Düngung und Bedarf gegenüberstellen.', 'stickstoff' ],
-                        [ 'geraete', 'Geräte', 'Maschinen, Wartung und Prüfung.', 'geraete' ],
-                        [ 'export', 'Export', 'PDF, CSV und JSON für Kontrollen.', 'export' ],
-                        [ 'betrieb', 'Betrieb', 'Mitglieder, Zugänge und Einstellungen.', 'betrieb' ]
+                        { tab: 'eintraege', title: 'Einträge', figure: active.length, sum: yearEntries.length + ' in ' + cy + (pending ? ' · ' + pending + ' warten' : ''), icon: 'eintraege', action: canNew ? { act: 'new-entry', label: 'Eintrag anlegen' } : null },
+                        { tab: 'flaechen', title: 'Flächen', figure: fmtNum(ha, 1) + ' ha', sum: fields.length ? fields.length + (fields.length === 1 ? ' Fläche' : ' Flächen') : 'Noch keine Fläche', icon: 'flaechen', action: w ? { act: 'new-field', label: 'Fläche anlegen' } : null },
+                        { tab: 'planung', title: 'Planung', figure: planned, sum: 'Kulturen ' + cy, icon: 'planung', action: w ? { act: 'new-plan', label: 'Kultur planen' } : null },
+                        { tab: 'ertraege', title: 'Erträge', figure: harvested, sum: 'Ernten ' + cy, icon: 'ertraege' },
+                        { tab: 'stickstoff', title: 'Stickstoff', figure: fertilized, sum: 'Düngungen ' + cy, icon: 'stickstoff' },
+                        { tab: 'geraete', title: 'Geräte', figure: due, sum: due ? (due === 1 ? 'Wartung anstehend' : 'Wartungen anstehend') : (devices.length ? devices.length + ' Geräte · nichts fällig' : 'Noch keine Geräte'), icon: 'geraete', action: w ? { act: 'new-device', label: 'Gerät anlegen' } : null },
+                        { tab: 'export', title: 'Export', figure: active.length, sum: 'Einträge für PDF, CSV, JSON', icon: 'export' },
+                        { tab: 'betrieb', title: 'Betrieb', figure: mem + cli, sum: seatSum, icon: 'betrieb', action: (state.farm.role === 'owner' && !state.offline && (!mu || mem < mu)) ? { act: 'new-invite', label: 'Mitglied einladen' } : null },
+                        { tab: 'help', title: 'Hilfe', figure: '3', sum: 'Schritte – auch ohne Netz', icon: 'hilfe', help: true }
                 ];
-                function icon(k) { return '<svg viewBox="0 0 24 24" fill="none" style="stroke:#2f5d3a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ( { start: '', eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>', planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>', stickstoff: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>', geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>', export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>', hilfe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.2-1.5 2.5"/><path d="M12 17h.01"/>' }[ k ] || '' ) + '</svg>'; }
-                $('#fb-body').innerHTML = '<h2 class="fb-start-title">Willkommen bei ' + esc(state.farm.name) + '</h2><p class="fb-ahint">' + (isRecorder() ? 'Eintrag machen, Einträge ansehen oder Hilfe öffnen. Weitere Bereiche findest du unter „Mehr“.' : 'Wähle einen Bereich. Hilfe ist immer dabei.') + '</p><div class="fb-start' + (isRecorder() ? ' fb-start-recorder' : '') + '">' +
-                        tiles.map(function (t) { return '<button type="button" class="fb-tile" data-t="' + t[0] + '"' + (t[4] ? ' data-entry="1"' : '') + (t[5] === 'help' ? ' data-help="1"' : '') + '>' + icon(t[3]) + '<strong>' + esc(t[1]) + '</strong><small>' + esc(t[2]) + '</small></button>'; }).join('') + (isRecorder() ? '' : '<button type="button" class="fb-tile fb-tile-help" data-help="1">' + icon('hilfe') + '<strong>Hilfe</strong><small>So geht’s in drei Schritten – auch ohne Netz.</small></button>') + '</div>';
-                root.querySelectorAll('.fb-tile[data-t]').forEach(function (b) { if (b.dataset.help) { return; } b.onclick = function () { if (b.dataset.entry) { state.openEntry = true; } state.tab = b.dataset.t; render(); }; });
-                var h = root.querySelector('.fb-tile[data-help]'); if (h) { h.onclick = openHelp; }
+                function icon(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ( { start: '', eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>', planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>', stickstoff: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>', geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>', export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>', hilfe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.2-1.5 2.5"/><path d="M12 17h.01"/>' }[ k ] || '' ) + '</svg>'; }
+                function tile(t) {
+                        var action = t.action ? '<button type="button" class="fb-tile-action" data-act="' + t.action.act + '">+ ' + esc(t.action.label) + '</button>' : '';
+                        return '<div class="fb-tile"><button type="button" class="fb-tile-main" data-t="' + t.tab + '"' + (t.entry ? ' data-entry="1"' : '') + (t.help ? ' data-help="1"' : '') + '>' +
+                                '<span class="fb-tile-icon">' + icon(t.icon) + '</span><strong>' + esc(t.title) + '</strong>' +
+                                '<span class="fb-tile-figure">' + esc(String(t.figure)) + '</span><span class="fb-tile-sum">' + esc(t.sum) + '</span></button>' + action + '</div>';
+                }
+                $('#fb-body').innerHTML = '<h2 class="fb-start-title">Willkommen bei ' + esc(state.farm.name) + '</h2><p class="fb-ahint">' + (isRecorder() ? 'Eintrag machen, Einträge ansehen oder Hilfe öffnen. Weitere Bereiche findest du unter „Mehr“.' : 'Was steht an? Die Kacheln zeigen den Stand deines Betriebs.') + '</p><div class="fb-start' + (isRecorder() ? ' fb-start-recorder' : '') + '">' + tiles.map(tile).join('') + '</div>';
+                root.querySelectorAll('.fb-tile-main').forEach(function (b) {
+                        b.onclick = function () {
+                                if (b.dataset.help) { openHelp(); return; }
+                                if (b.dataset.entry) { state.openEntry = true; }
+                                state.tab = b.dataset.t; render();
+                        };
+                });
+                root.querySelectorAll('.fb-tile-action').forEach(function (b) {
+                        b.onclick = function () {
+                                var act = b.dataset.act;
+                                if (act === 'new-entry') { state.openEntry = true; state.tab = 'eintraege'; }
+                                else if (act === 'new-field') { state.openField = true; state.tab = 'flaechen'; }
+                                else if (act === 'new-device') { state.selDev = 0; state.openDevice = true; state.tab = 'geraete'; }
+                                else if (act === 'new-plan') { state.tab = 'planung'; }
+                                else if (act === 'new-invite') { state.focusInvite = true; state.tab = 'betrieb'; }
+                                render();
+                        };
+                });
         }
 
         /* ---------- Hilfe und Darstellung ---------- */
@@ -627,7 +666,7 @@
 			'<button class="fb-btn" id="f-save">Fläche speichern</button> <button class="fb-btn del" id="f-del" style="display:none">' + fbIcon('trash') + '<span>Löschen</span></button></div>' +
 			'</div><div class="fb-col"><label>Import (GeoJSON oder Shapefile als .zip)</label><input type="file" id="f-imp" accept=".geojson,.json,.zip"></div></div>' : '';
 		$('#fb-body').innerHTML = '<div class="fb-col fb-above">' + list + '</div>' +
-			'<details class="fb-acc fb-newfield" id="fb-newfield"' + (state.fields.length ? '' : ' open') + '><summary>Neue Fläche</summary><div class="fb-accbody">' +
+			'<details class="fb-acc fb-newfield" id="fb-newfield"' + (state.fields.length && !state.openField ? '' : ' open') + '><summary>Neue Fläche</summary><div class="fb-accbody">' +
 			'<p><small>Polygon in der Karte einzeichnen oder ein Grundstück mit „Grundstück wählen“ oder per Rechtsklick übernehmen (Österreich), dann Daten ergänzen.</small></p>' +
 			mapbar + '<div id="fb-map" class="fb-map"></div>' + form + '</div></details>';
 		initMap(w);
@@ -635,6 +674,15 @@
 		if (nf) {
 			nf.addEventListener('toggle', function () { if (nf.open && map) setTimeout(function () { map.invalidateSize(); }, 0); });
 			if (nf.open && map) setTimeout(function () { map.invalidateSize(); }, 0);
+		}
+		if (state.openField) {
+			state.openField = false;
+			if (nf) {
+				nf.open = true;
+				nf.scrollIntoView({ behavior: 'smooth', block: 'start' });
+				var first = nf.querySelector('#f-name') || nf.querySelector('input,select');
+				if (first) first.focus();
+			}
 		}
 		$('#fb-flist').querySelectorAll('li').forEach(function (li) { li.onclick = function () { selectField(+li.dataset.id); }; });
 		if (w) {
@@ -961,6 +1009,15 @@
 			var saveBtn = $('#e-save');
 			if (saveBtn && saveBtn.parentNode) { saveBtn.parentNode.insertBefore(more, saveBtn); }
 		}
+		if (state.openEntry) {
+			var ne = $('#e-new');
+			if (ne) {
+				ne.open = true;
+				ne.scrollIntoView({ behavior: 'smooth', block: 'start' });
+				var first = ne.querySelector('input,select');
+				if (first) first.focus();
+			}
+		}
 		state.openEntry = false;
 		bindEfilter();
 		entryRows();
@@ -1009,7 +1066,7 @@
 		}
 		var sug = function () {
 			var ids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; }), c = $('#e-crop'), y = +($('#e-date').value || '').slice(0, 4);
-			var pc = ids.length === 1 ? planCrop(ids[0], y) : '';
+			var pc = ids.length === 1 ? planCropForEntry(ids[0], y) : '';
 			if (c.value === (c.dataset.sug || '')) c.value = '';
 			c.dataset.sug = pc; c.placeholder = pc ? 'Plan ' + y + ': ' + pc : '';
 			if (pc && !c.value) c.value = pc;
@@ -1022,7 +1079,7 @@
 			var code = eppoFor(crop);
 			var fc = root.querySelectorAll('.e-f:checked');
 			if (fc.length === 1 && (!$('#e-crop').value || $('#e-crop').value === (($('#e-crop').dataset.sug) || ''))) {
-				var pl = planOf(+fc[0].value, +($('#e-date').value || '').slice(0, 4))[0];
+				var pl = planForEntry(+fc[0].value, +($('#e-date').value || '').slice(0, 4));
 				if (pl && pl.eppo_code) code = pl.eppo_code;
 			}
 			if (el.value === '' || el.value === (el.dataset.auto || '')) { el.value = code; el.dataset.auto = code; }
@@ -1040,12 +1097,27 @@
 
 	/* ---------- Filter & Sortierung der Eintragsliste ---------- */
 	var EF = { from: '', to: '', field: '', type: '', dev: '', crop: '', q: '', sort: 'date', dir: 'desc' };
+	var efOpen = false;
+	function sortIcon() {
+		return '<svg class="fb-sorticon" viewBox="0 0 12 16" aria-hidden="true" focusable="false">' +
+			'<path class="down" d="M3.5 2v10M1.5 10l2 2 2-2"/>' +
+			'<path class="up" d="M8.5 14V4M6.5 6l2-2 2 2"/>' +
+		'</svg>';
+	}
+	function ftIcon(k) {
+		var p = k === 'filter' ? '<path d="M3 6h18M6 12h12M10 18h4"/>' : '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.5-4.5"/>';
+		return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + p + '</svg>';
+	}
 	function efHead() {
 		var crops = {}; state.entries.forEach(function (e) { if (e.crop) crops[e.crop] = 1; });
 		var sel = function (id, items) { return '<select id="' + id + '"><option value="">alle</option>' + items + '</select>'; };
-		var th = function (key, label) { var on = EF.sort === key; return '<th class="fb-sort' + (on ? ' on' : '') + '"><button type="button" data-sort="' + key + '" title="Sortieren">' + label + (on ? (EF.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</button></th>'; };
-		return '<tr>' + th('date', 'Durchgeführt') + th('field', 'Fläche') + th('type', 'Tätigkeit') + th('product', 'Mittel / Menge') + '<th></th></tr>' +
-			'<tr class="fb-filters"><th><input type="date" id="ef-from" title="Von"><input type="date" id="ef-to" title="Bis"><div class="fb-quick"><button type="button" data-q="year">Jahr</button><button type="button" data-q="30">30 Tage</button></div></th>' +
+		var th = function (key, label) {
+			var on = EF.sort === key, dir = on ? EF.dir : '';
+			return '<th class="fb-sort' + (on ? ' on ' + dir : '') + '" aria-sort="' + (on ? (EF.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button type="button" data-sort="' + key + '" title="Sortieren">' + label + sortIcon() + '</button></th>';
+		};
+		var tools = '<th class="fb-ftools"><button type="button" class="fb-ftool' + (efActive() ? ' on' : '') + '" id="ef-filter-toggle" aria-expanded="' + (efOpen ? 'true' : 'false') + '" aria-controls="ef-filters">Filter' + ftIcon('filter') + '</button><span class="fb-ftools-sep" aria-hidden="true"></span><button type="button" class="fb-ftool" id="ef-search">Suchen' + ftIcon('search') + '</button></th>';
+		return '<tr>' + th('date', 'Durchgeführt') + th('field', 'Fläche') + th('type', 'Tätigkeit') + th('product', 'Mittel / Menge') + tools + '</tr>' +
+			'<tr class="fb-filters" id="ef-filters"' + (efOpen ? '' : ' hidden') + '><th><input type="date" id="ef-from" title="Von"><input type="date" id="ef-to" title="Bis"><div class="fb-quick"><button type="button" data-q="year">Jahr</button><button type="button" data-q="30">30 Tage</button></div></th>' +
 			'<th>' + sel('ef-field', state.fields.map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join('')) + '</th>' +
 			'<th>' + sel('ef-type', Object.keys(TYPES).map(function (k) { return '<option value="' + k + '">' + esc(TYPES[k]) + '</option>'; }).join('')) + '</th>' +
 			'<th><input id="ef-q" type="search" placeholder="Suche (Mittel, Zul.-Nr., Bemerkung)">' + sel('ef-crop', Object.keys(crops).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('')).replace('alle', 'Kultur: alle') + sel('ef-dev', state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('')).replace('alle', 'Gerät: alle') + '</th>' +
@@ -1075,6 +1147,23 @@
 			el.value = EF[map[id]];
 			el.oninput = el.onchange = function () { EF[map[id]] = el.value; entryRows(); };
 		});
+		var ft = $('#ef-filter-toggle'), fr = $('#ef-filters');
+		if (ft && fr) {
+			ft.onclick = function () {
+				efOpen = fr.hidden;
+				fr.hidden = !efOpen;
+				ft.setAttribute('aria-expanded', efOpen ? 'true' : 'false');
+				if (efOpen) { var first = $('#ef-from'); if (first) first.focus(); }
+			};
+		}
+		var fs = $('#ef-search');
+		if (fs) fs.onclick = function () {
+			efOpen = true;
+			if (fr) fr.hidden = false;
+			if (ft) ft.setAttribute('aria-expanded', 'true');
+			var q = $('#ef-q');
+			if (q) { q.scrollIntoView({ behavior: 'smooth', block: 'center' }); q.focus(); }
+		};
 		root.querySelectorAll('.fb-fhead [data-sort]').forEach(function (b) {
 			b.onclick = function () {
 				if (EF.sort === b.dataset.sort) EF.dir = EF.dir === 'asc' ? 'desc' : 'asc'; else { EF.sort = b.dataset.sort; EF.dir = EF.sort === 'date' ? 'desc' : 'asc'; }
@@ -1103,6 +1192,7 @@
 	}
 	function entryRows() {
 		var list = efFiltered(), tb = $('#e-rows'); if (!tb) return;
+		var ft = $('#ef-filter-toggle'); if (ft) ft.classList.toggle('on', efActive());
 		var byId = {}, newer = {};
 		state.entries.forEach(function (x) { byId[x.id] = x; if (x.corrects_id) newer[x.corrects_id] = x; });
 		var w = canWrite() && !state.offline, own = state.farm.role === 'owner' && !state.offline;
@@ -1416,8 +1506,21 @@
 	function countryOpts(empty) {
 		return (empty ? '<option value="">wie Betrieb (' + esc(state.settings.country || 'AT') + ')</option>' : '') + Object.keys(COUNTRIES).map(function (c) { return '<option value="' + c + '">' + esc(COUNTRIES[c]) + '</option>'; }).join('');
 	}
-	function planOf(fid, y) { return state.plans.filter(function (p) { return p.field_id === fid && p.year === y; }); }
+	function planYear(p) { var y = p.harvest_date ? parseInt(String(p.harvest_date).slice(0, 4), 10) : 0; return y || p.year; }
+	function planOf(fid, y) { return state.plans.filter(function (p) { return p.field_id === fid && planYear(p) === y; }); }
 	function planCrop(fid, y) { var p = planOf(fid, y)[0]; return p ? p.crop : ''; }
+	function planForEntry(fid, y) {
+		var p = planOf(fid, y)[0];
+		if (!p) {
+			p = state.plans.filter(function (x) {
+				var sy = x.sow_date ? parseInt(String(x.sow_date).slice(0, 4), 10) : 0;
+				var py = x.plan_year || x.year;
+				return x.field_id === fid && (py === y || sy === y);
+			})[0];
+		}
+		return p || null;
+	}
+	function planCropForEntry(fid, y) { var p = planForEntry(fid, y); return p ? p.crop : ''; }
 	function viewPlan() {
 		var w = canWrite(), y0 = state.planFrom, years = [y0, y0 + 1, y0 + 2, y0 + 3, y0 + 4], cy = new Date().getFullYear();
 		var head = '<tr><th>Fläche</th>' + years.map(function (y) { return '<th' + (y === cy ? ' class="fb-cur"' : '') + '>' + y + '</th>'; }).join('') + '</tr>';
@@ -1429,7 +1532,7 @@
 				return '<td class="fb-cell" data-f="' + f.id + '" data-y="' + y + '">' + inner + '</td>';
 			}).join('') + '</tr>';
 		}).join('') || '<tr><td colspan="6">Zuerst Flächen anlegen.</td></tr>';
-		$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-base"><button type="button" id="p-prev">‹ früher</button><button type="button" id="p-next">später ›</button></div><small>Fruchtfolge über 5 Jahre. Klick auf ein Feld, um die Kultur zu planen. Hinweise zu Selbstfolge sind allgemein, Vorgaben je Land und Programm prüfen.</small></div>' +
+		$('#fb-body').innerHTML = '<div class="fb-mapbar"><div class="fb-base"><button type="button" id="p-prev">‹ früher</button><button type="button" id="p-next">später ›</button></div><small>Fruchtfolge über 5 Jahre. Die Spalte ist das Erntejahr; die Aussaat kann im Vorjahr liegen. Klick auf ein Feld, um die Kultur zu planen. Hinweise zu Selbstfolge sind allgemein, Vorgaben je Land und Programm prüfen.</small></div>' +
 			'<div style="overflow:auto"><table class="fb-table fb-plan"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div><div id="p-form"></div>';
 		$('#p-prev').onclick = function () { state.planFrom--; viewPlan(); };
 		$('#p-next').onclick = function () { state.planFrom++; viewPlan(); };
@@ -1455,7 +1558,8 @@
 		var sv = $('#p-save'); if (!sv) return;
 		var fin = function () { state.selPlan = null; load(); };
 		sv.onclick = function () {
-			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { plan_id: p.id || 0, field_id: fid, year: y, crop: $('#p-crop').value, variety: $('#p-var').value, eppo_code: $('#p-eppo').value, sow_date: $('#p-sow').value, harvest_date: $('#p-har').value, status: $('#p-st').value, notes: $('#p-notes').value }, busy: { button: sv, text: 'Speichern …' } }).then(fin).catch(function (e) { msg(e.message, true); });
+			var har = $('#p-har').value, saveYear = har ? (parseInt(har.slice(0, 4), 10) || y) : y;
+			api('/farms/' + state.farm.id + '/plans', { method: 'POST', body: { plan_id: p.id || 0, field_id: fid, year: saveYear, crop: $('#p-crop').value, variety: $('#p-var').value, eppo_code: $('#p-eppo').value, sow_date: $('#p-sow').value, harvest_date: har, status: $('#p-st').value, notes: $('#p-notes').value }, busy: { button: sv, text: 'Speichern …' } }).then(fin).catch(function (e) { msg(e.message, true); });
 		};
 		$('#p-close').onclick = function () { state.selPlan = null; $('#p-form').innerHTML = ''; };
 		var dl = $('#p-del'); if (dl) dl.onclick = function () { if (confirm('Planung löschen?')) api('/farms/' + state.farm.id + '/plans/' + p.id, { method: 'DELETE' }).then(fin); };
@@ -1482,8 +1586,18 @@
 	}
 
 	/* ---------- Betrieb ---------- */
+	function syncFarmLimits() {
+		var mu = +state.farm.max_users || 0, mc = +state.farm.max_clients || 0, mem = +state.farm.members || 0, cli = +state.farm.clients || 0;
+		[['m-add', mu && mem >= mu], ['v-new', mu && mem >= mu], ['c-new', mc && cli >= mc], ['c-self', mc && cli >= mc]].forEach(function (p) {
+			var b = document.getElementById(p[0]); if (!b) return;
+			b.disabled = !!p[1]; b.title = p[1] ? 'Free-Grenze erreicht' : '';
+		});
+		var m = document.getElementById('b-memcount'); if (m) m.textContent = mem;
+		var c = document.getElementById('c-clicount'); if (c) c.textContent = cli;
+	}
 	function viewFarm() {
 		var own = state.farm.role === 'owner' && !state.offline;
+		var mu = +state.farm.max_users || 0, mc = +state.farm.max_clients || 0, mem = +state.farm.members || 0, cli = +state.farm.clients || 0;
 		var list = state.idents.map(function (i) { return '<li style="cursor:default"><span>' + esc(COUNTRIES[i.country] || i.country) + ' · ' + esc(IDKINDS[i.kind] || i.kind) + '<br><strong style="font-weight:600">' + esc(i.number) + '</strong></span>' + (own ? '<button class="fb-btn del icon" data-id="' + i.id + '" aria-label="Kennung löschen" title="Kennung löschen">' + fbIcon('trash') + '</button>' : '') + '</li>'; }).join('');
 		$('#fb-body').innerHTML = '<div class="fb-betrieb"><section class="fb-sec"><strong>' + esc(state.farm.name) + '</strong>' +
 			'<p><small>Betriebsnummer laut Anlage: ' + esc(state.farm.betriebsnummer || '–') + '</small></p>' +
@@ -1491,22 +1605,28 @@
 			'<hr><strong>Kennungen</strong><p><small>Betriebsnummer, UID oder Bio-Kontrollnummer je Land. Für Flächen im Ausland trage die dortige Nummer ein.</small></p>' +
 			'<ul class="fb-list">' + (list || '<li style="cursor:default">Noch keine Kennungen.</li>') + '</ul>' +
 			(own ? '<div class="fb-grid3"><div><label>Land</label><select id="i-country">' + countryOpts(false) + '</select></div><div><label>Art</label><select id="i-kind">' + opt(IDKINDS) + '</select></div><div><label>Nummer</label><input id="i-num"></div></div><button class="fb-btn" id="i-add">Kennung hinzufügen</button>' : '') +
-			'</section>' + (own ? '<section class="fb-sec"><strong>Mitglieder</strong><p><small>Inhaber dürfen alles. Mitarbeiter erfassen und ändern, aber nichts löschen. Erfasser erfassen nur neue Einträge, ohne Berichtigung und ohne Geräte. „Nur lesen“ sieht alles, ändert nichts. Die Person braucht bereits ein Konto.</small></p><div id="b-members">…</div>' +
+			'</section>' + (own ? '<section class="fb-sec"><strong>Mitglieder</strong><p><small>Inhaber dürfen alles. Mitarbeiter erfassen und ändern, aber nichts löschen. Erfasser erfassen nur neue Einträge, ohne Berichtigung und ohne Geräte. „Nur lesen“ sieht alles, ändert nichts. Die Person braucht bereits ein Konto.</small></p>' + (mu ? '<p><small><strong>Free: <span id="b-memcount">' + mem + '</span> von ' + mu + ' Benutzerplätzen belegt.</strong></small></p>' : '') + '<div id="b-members">…</div>' +
 				'<div class="fb-grid3"><div><label>E-Mail</label><input id="m-mail" type="email"></div><div><label>Rolle</label><select id="m-role"><option value="recorder">Erfasser</option><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div></div><button class="fb-btn" id="m-add">Mitglied hinzufügen</button>' +
 				'</section><section class="fb-sec"><strong>Einladung per QR-Code oder Link</strong><p><small>Die Person scannt den Code, meldet sich an (oder erstellt ein Konto) und ist danach Mitglied. Eine Einladung gilt höchstens 3 Tage.</small></p>' +
 				'<div class="fb-grid3"><div><label>Rolle</label><select id="v-role"><option value="recorder">Erfasser</option><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div><div><label>Gültig</label><select id="v-days"><option value="3">3 Tage</option><option value="1">1 Tag</option></select></div><div><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="v-once" style="width:auto"> nur einmal gültig</label></div></div>' +
 				'<button class="fb-btn" id="v-new">Einladung erstellen</button><div id="v-out"></div><div id="v-list"></div></section>' : '') +
-			'<section class="fb-sec fb-sec-wide fb-clients"><strong>Verbundene Handys, Tablets und PCs</strong><p><small>Ein verbundenes Gerät nutzt agridoc ohne Anmeldung und mit deinen Rechten. Jedes Gerät lässt sich jederzeit widerrufen.</small></p><div id="c-list">…</div>' +
+			'<section class="fb-sec fb-sec-wide fb-clients"><strong>Verbundene Handys, Tablets und PCs</strong><p><small>Ein verbundenes Gerät nutzt agridoc ohne Anmeldung und mit deinen Rechten. Jedes Gerät lässt sich jederzeit widerrufen.</small></p>' + (mc ? '<p><small><strong>Free: <span id="c-clicount">' + cli + '</span> von ' + mc + ' Geräteplätzen belegt.</strong></small></p>' : '') + '<div id="c-list">…</div>' +
 				(state.offline ? '<p><small>Offline: Geräte lassen sich nur mit Verbindung ändern.</small></p>' : '<div id="c-new-box"><label>Name des neuen Geräts</label><input id="c-name" value="' + esc(defaultClientName()) + '">' + (own ? '<div id="c-userbox"></div>' : '') +
 				'<div class="fb-join-btns"><button class="fb-btn" id="c-new" type="button">Neues Gerät einrichten</button><button class="fb-btn sec" id="c-self" type="button">Diese App auf diesem Gerät einrichten</button>' + (getTok() ? '<button class="fb-btn sec" id="c-disc" type="button">Dieses Gerät trennen</button>' : '') + '</div></div>') + '<div id="c-out"></div></section>' +
 			'<section class="fb-sec fb-prefs-box"><p><small>Gilt nur in der App und für dich auf allen deinen Geräten.</small></p><div id="p-mode"></div><div id="p-box"></div></section></div>';
 		clientsInit(own);
+		syncFarmLimits();
 		if (window.FeldbuchPrefs) {
                         window.FeldbuchPrefs.renderModePicker($('#p-mode'), function (mode) { return api('/me/prefs', { method: 'POST', body: { mode: mode } }); });
                         window.FeldbuchPrefs.renderPicker($('#p-box'), function (key) { return api('/me/prefs', { method: 'POST', body: { scheme: key } }); });
                 }
-		if (!own) return;
+		if (!own) { state.focusInvite = false; return; }
 		memberList(); inviteList();
+		if (state.focusInvite) {
+			state.focusInvite = false;
+			var inv = $('#v-new');
+			if (inv) { inv.scrollIntoView({ behavior: 'smooth', block: 'center' }); inv.focus(); }
+		}
 		$('#v-new').onclick = function () {
 			var b = this; b.disabled = true;
 			api('/farms/' + state.farm.id + '/invites', { method: 'POST', body: { role: $('#v-role').value, days: +$('#v-days').value, single_use: $('#v-once').checked } }).then(function (r) {
@@ -1532,6 +1652,7 @@
 		function list() {
 			var box = $('#c-list'); if (!box) return;
 			api('/clients' + q).then(function (r) {
+				if (own) { state.farm.clients = r.clients.length; syncFarmLimits(); }
 				box.innerHTML = r.clients.length ? '<ul class="fb-list">' + r.clients.map(function (c) {
 					return '<li style="cursor:default"><span><strong>' + esc(c.name) + '</strong><br><small>' + esc(c.user_name || '') + (c.platform ? ' · ' + esc(c.platform) : '') + ' · zuletzt aktiv ' + esc(fmtDay(c.last_used || c.created_at)) + '</small></span><button class="fb-btn del c-del" data-id="' + c.id + '" type="button">' + fbIcon('undo') + '<span>Widerrufen</span></button></li>';
 				}).join('') + '</ul>' : '<p><small>Noch keine Geräte verbunden.</small></p>';
@@ -1540,6 +1661,7 @@
 		}
 		list();
 		if (own) api('/farms/' + state.farm.id + '/members').then(function (r) {
+			state.farm.members = r.members.length;
 			var box = $('#c-userbox'); if (!box) return;
 			box.innerHTML = '<label>Für wen?</label><select id="c-user">' + r.members.map(function (m) { return '<option value="' + m.user_id + '"' + (m.user_id === r.me ? ' selected' : '') + '>' + esc(m.name) + (m.user_id === r.me ? ' (ich)' : '') + '</option>'; }).join('') + '</select>';
 			box.dataset.me = r.me;
@@ -1548,6 +1670,7 @@
 		if (cnew) cnew.onclick = function () {
 			var b = this, body = {}, u = $('#c-user'), ub = $('#c-userbox');
 			if (u && ub && +u.value !== +ub.dataset.me) body.target_user_id = +u.value;
+			body.farm_id = state.farm.id;
 			b.disabled = true;
 			api('/clients/setup-key', { method: 'POST', body: body }).then(function (r) {
 				b.disabled = false;
@@ -1559,7 +1682,7 @@
 		var cself = $('#c-self');
 		if (cself) cself.onclick = function () {
 			var b = this; b.disabled = true;
-			api('/clients/self', { method: 'POST', body: { name: $('#c-name').value } }).then(function (r) {
+			api('/clients/self', { method: 'POST', body: { name: $('#c-name').value, farm_id: state.farm.id } }).then(function (r) {
 				b.disabled = false; setTok(r.token); list();
 				var out = $('#c-out');
 				if (window.FeldbuchSetup) window.FeldbuchSetup.postit(out, C, { farm: state.farm.name, role: MROLES[state.farm.role] || state.farm.role }, function () { out.innerHTML = ''; });
@@ -1607,6 +1730,7 @@
 		var box = $('#b-members'); if (!box) return;
 		var base = '/farms/' + state.farm.id + '/members';
 		api(base).then(function (r) {
+			state.farm.members = r.members.length; syncFarmLimits();
 			box.innerHTML = '<ul class="fb-list">' + r.members.map(function (m) {
 				return '<li style="cursor:default"><span>' + esc(m.name) + '<br><small>' + esc(m.email) + '</small></span><span><select class="m-role" data-id="' + m.user_id + '" style="width:auto">' + Object.keys(MROLES).map(function (k) { return '<option value="' + k + '"' + (k === m.role ? ' selected' : '') + '>' + MROLES[k] + '</option>'; }).join('') + '</select> <button class="fb-btn del icon m-del" data-id="' + m.user_id + '" aria-label="Mitglied entfernen" title="Mitglied entfernen">' + fbIcon('trash') + '</button></span></li>';
 			}).join('') + '</ul>';
@@ -1747,7 +1871,14 @@
 			(w ? '<button class="fb-btn sec" id="d-new">Neues Gerät</button>' : '') + '</div><div class="fb-col" style="flex:2 1 420px" id="d-form"></div></div>';
 		$('#fb-dlist').querySelectorAll('[data-id]').forEach(function (b) { b.onclick = function () { state.selDev = +b.dataset.id; viewDevices(); }; });
 		if (w) $('#d-new').onclick = function () { state.selDev = 0; viewDevices(); };
-		if (state.selDev !== null) deviceForm(state.selDev);
+		if (state.selDev !== null) {
+			deviceForm(state.selDev);
+			if (state.openDevice) {
+				state.openDevice = false;
+				var df = $('#d-form');
+				if (df) { df.scrollIntoView({ behavior: 'smooth', block: 'start' }); var first = df.querySelector('input,select'); if (first) first.focus(); }
+			}
+		}
 	}
 	function fmtD(s) { return s ? fmtDate(s) : ''; }
 	function deviceForm(id) {

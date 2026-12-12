@@ -49,6 +49,7 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-app input:focus,.fb-app select:focus,.fb-app textarea:focus{outline:0;border-color:var(--g2);box-shadow:0 0 0 3px rgba(74,124,58,.18);background:var(--card)}
 .fb-app .fb-btn{background:linear-gradient(135deg,var(--g2),var(--g1));color:#fff;border:0;padding:11px 20px;border-radius:10px;cursor:pointer;font-size:1rem;font-weight:600;margin-top:14px;box-shadow:0 3px 10px rgba(47,93,58,.3);transition:transform .1s,box-shadow .15s}
 .fb-app .fb-btn:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(47,93,58,.35)}
+.fb-app .fb-btn:disabled{opacity:.55;cursor:not-allowed;transform:none;box-shadow:none}
 .fb-app .fb-btn.sec{background:var(--g3);color:var(--g1);box-shadow:none}
 .fb-app .fb-btn.del{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:var(--mut);border:1px solid var(--line);padding:8px 14px;margin:0;box-shadow:none}
 .fb-app .fb-btn.del .fb-ico{width:18px;height:18px;flex:0 0 18px}
@@ -154,6 +155,17 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-legal summary{cursor:pointer}
 .fb-fhead .fb-sort button{all:unset;cursor:pointer;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit}
 .fb-fhead .fb-sort.on{color:var(--acc)}
+.fb-sorticon{width:15px;height:20px;margin-left:6px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.fb-sorticon .up,.fb-sorticon .down{opacity:.55}
+.fb-fhead .fb-sort.on .fb-sorticon{opacity:1}
+.fb-fhead .fb-sort.on.asc .fb-sorticon .up,.fb-fhead .fb-sort.on.desc .fb-sorticon .down{opacity:1}
+.fb-filters[hidden]{display:none!important}
+.fb-ftools{text-align:right;white-space:nowrap}
+.fb-ftool{display:inline-flex;align-items:center;gap:7px;min-height:38px;margin:0;padding:6px 11px;background:var(--card);border:1px solid var(--line);border-radius:8px;font:inherit;font-size:.85rem;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:0;cursor:pointer}
+.fb-ftool svg{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fb-ftool:hover{background:var(--inp)}
+.fb-ftool.on,.fb-ftool[aria-expanded="true"]{border-color:var(--acc);color:var(--g1);background:var(--g3)}
+.fb-ftools-sep{display:inline-block;width:1px;height:24px;margin:0 8px;background:var(--mut);opacity:.55;vertical-align:middle}
 .fb-fhead .fb-filters th{background:var(--card);text-transform:none;letter-spacing:0;font-weight:400;position:static;padding:6px 8px;border-bottom:1px solid var(--line);min-width:120px}
 .fb-fhead .fb-filters input,.fb-fhead .fb-filters select{padding:6px 8px;font-size:.88rem;margin:0 0 4px}
 .fb-fhead .fb-quick{margin:0}
@@ -261,8 +273,8 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-saved-sum{margin:0 0 18px;font-size:1.05rem;line-height:1.4}
 .fb-saved-actions{display:flex;flex-direction:column;gap:8px}
 .fb-saved-actions .fb-btn{width:100%;min-height:52px}
-.fb-start.fb-start-recorder{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
-.fb-start.fb-start-recorder .fb-tile{min-height:150px}
+.fb-start.fb-start-recorder{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.fb-start.fb-start-recorder .fb-tile-main{min-height:170px}
 
 /* 0.17.0: Offline-Status, Warteschlange und „Hier bin ich“ */
 .fb-net{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
