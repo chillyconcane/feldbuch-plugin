@@ -158,6 +158,13 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-sorticon .up,.fb-sorticon .down{opacity:.55}
 .fb-fhead .fb-sort.on .fb-sorticon{opacity:1}
 .fb-fhead .fb-sort.on.asc .fb-sorticon .up,.fb-fhead .fb-sort.on.desc .fb-sorticon .down{opacity:1}
+.fb-filters[hidden]{display:none!important}
+.fb-ftools{text-align:right;white-space:nowrap}
+.fb-ftool{display:inline-flex;align-items:center;gap:7px;min-height:38px;margin:0;padding:6px 11px;background:var(--card);border:1px solid var(--line);border-radius:8px;font:inherit;font-size:.85rem;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:0;cursor:pointer}
+.fb-ftool svg{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fb-ftool:hover{background:var(--inp)}
+.fb-ftool.on,.fb-ftool[aria-expanded="true"]{border-color:var(--acc);color:var(--g1);background:var(--g3)}
+.fb-ftools-sep{display:inline-block;width:1px;height:24px;margin:0 8px;background:var(--mut);opacity:.55;vertical-align:middle}
 .fb-fhead .fb-filters th{background:var(--card);text-transform:none;letter-spacing:0;font-weight:400;position:static;padding:6px 8px;border-bottom:1px solid var(--line);min-width:120px}
 .fb-fhead .fb-filters input,.fb-fhead .fb-filters select{padding:6px 8px;font-size:.88rem;margin:0 0 4px}
 .fb-fhead .fb-quick{margin:0}

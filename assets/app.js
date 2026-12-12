@@ -1040,11 +1040,16 @@
 
 	/* ---------- Filter & Sortierung der Eintragsliste ---------- */
 	var EF = { from: '', to: '', field: '', type: '', dev: '', crop: '', q: '', sort: 'date', dir: 'desc' };
+	var efOpen = false;
 	function sortIcon() {
 		return '<svg class="fb-sorticon" viewBox="0 0 12 16" aria-hidden="true" focusable="false">' +
 			'<path class="down" d="M3.5 2v10M1.5 10l2 2 2-2"/>' +
 			'<path class="up" d="M8.5 14V4M6.5 6l2-2 2 2"/>' +
 		'</svg>';
+	}
+	function ftIcon(k) {
+		var p = k === 'filter' ? '<path d="M3 6h18M6 12h12M10 18h4"/>' : '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.5-4.5"/>';
+		return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + p + '</svg>';
 	}
 	function efHead() {
 		var crops = {}; state.entries.forEach(function (e) { if (e.crop) crops[e.crop] = 1; });
@@ -1053,8 +1058,9 @@
 			var on = EF.sort === key, dir = on ? EF.dir : '';
 			return '<th class="fb-sort' + (on ? ' on ' + dir : '') + '" aria-sort="' + (on ? (EF.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button type="button" data-sort="' + key + '" title="Sortieren">' + label + sortIcon() + '</button></th>';
 		};
-		return '<tr>' + th('date', 'Durchgeführt') + th('field', 'Fläche') + th('type', 'Tätigkeit') + th('product', 'Mittel / Menge') + '<th></th></tr>' +
-			'<tr class="fb-filters"><th><input type="date" id="ef-from" title="Von"><input type="date" id="ef-to" title="Bis"><div class="fb-quick"><button type="button" data-q="year">Jahr</button><button type="button" data-q="30">30 Tage</button></div></th>' +
+		var tools = '<th class="fb-ftools"><button type="button" class="fb-ftool' + (efActive() ? ' on' : '') + '" id="ef-filter-toggle" aria-expanded="' + (efOpen ? 'true' : 'false') + '" aria-controls="ef-filters">Filter' + ftIcon('filter') + '</button><span class="fb-ftools-sep" aria-hidden="true"></span><button type="button" class="fb-ftool" id="ef-search">Suchen' + ftIcon('search') + '</button></th>';
+		return '<tr>' + th('date', 'Durchgeführt') + th('field', 'Fläche') + th('type', 'Tätigkeit') + th('product', 'Mittel / Menge') + tools + '</tr>' +
+			'<tr class="fb-filters" id="ef-filters"' + (efOpen ? '' : ' hidden') + '><th><input type="date" id="ef-from" title="Von"><input type="date" id="ef-to" title="Bis"><div class="fb-quick"><button type="button" data-q="year">Jahr</button><button type="button" data-q="30">30 Tage</button></div></th>' +
 			'<th>' + sel('ef-field', state.fields.map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join('')) + '</th>' +
 			'<th>' + sel('ef-type', Object.keys(TYPES).map(function (k) { return '<option value="' + k + '">' + esc(TYPES[k]) + '</option>'; }).join('')) + '</th>' +
 			'<th><input id="ef-q" type="search" placeholder="Suche (Mittel, Zul.-Nr., Bemerkung)">' + sel('ef-crop', Object.keys(crops).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('')).replace('alle', 'Kultur: alle') + sel('ef-dev', state.devices.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('')).replace('alle', 'Gerät: alle') + '</th>' +
@@ -1084,6 +1090,23 @@
 			el.value = EF[map[id]];
 			el.oninput = el.onchange = function () { EF[map[id]] = el.value; entryRows(); };
 		});
+		var ft = $('#ef-filter-toggle'), fr = $('#ef-filters');
+		if (ft && fr) {
+			ft.onclick = function () {
+				efOpen = fr.hidden;
+				fr.hidden = !efOpen;
+				ft.setAttribute('aria-expanded', efOpen ? 'true' : 'false');
+				if (efOpen) { var first = $('#ef-from'); if (first) first.focus(); }
+			};
+		}
+		var fs = $('#ef-search');
+		if (fs) fs.onclick = function () {
+			efOpen = true;
+			if (fr) fr.hidden = false;
+			if (ft) ft.setAttribute('aria-expanded', 'true');
+			var q = $('#ef-q');
+			if (q) { q.scrollIntoView({ behavior: 'smooth', block: 'center' }); q.focus(); }
+		};
 		root.querySelectorAll('.fb-fhead [data-sort]').forEach(function (b) {
 			b.onclick = function () {
 				if (EF.sort === b.dataset.sort) EF.dir = EF.dir === 'asc' ? 'desc' : 'asc'; else { EF.sort = b.dataset.sort; EF.dir = EF.sort === 'date' ? 'desc' : 'asc'; }
@@ -1112,6 +1135,7 @@
 	}
 	function entryRows() {
 		var list = efFiltered(), tb = $('#e-rows'); if (!tb) return;
+		var ft = $('#ef-filter-toggle'); if (ft) ft.classList.toggle('on', efActive());
 		var byId = {}, newer = {};
 		state.entries.forEach(function (x) { byId[x.id] = x; if (x.corrects_id) newer[x.corrects_id] = x; });
 		var w = canWrite() && !state.offline, own = state.farm.role === 'owner' && !state.offline;
