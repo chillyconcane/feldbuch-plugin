@@ -1640,6 +1640,7 @@
 		function list() {
 			var box = $('#c-list'); if (!box) return;
 			api('/clients' + q).then(function (r) {
+				if (own) state.farm.clients = r.clients.length;
 				box.innerHTML = r.clients.length ? '<ul class="fb-list">' + r.clients.map(function (c) {
 					return '<li style="cursor:default"><span><strong>' + esc(c.name) + '</strong><br><small>' + esc(c.user_name || '') + (c.platform ? ' · ' + esc(c.platform) : '') + ' · zuletzt aktiv ' + esc(fmtDay(c.last_used || c.created_at)) + '</small></span><button class="fb-btn del c-del" data-id="' + c.id + '" type="button">' + fbIcon('undo') + '<span>Widerrufen</span></button></li>';
 				}).join('') + '</ul>' : '<p><small>Noch keine Geräte verbunden.</small></p>';
@@ -1648,6 +1649,7 @@
 		}
 		list();
 		if (own) api('/farms/' + state.farm.id + '/members').then(function (r) {
+			state.farm.members = r.members.length;
 			var box = $('#c-userbox'); if (!box) return;
 			box.innerHTML = '<label>Für wen?</label><select id="c-user">' + r.members.map(function (m) { return '<option value="' + m.user_id + '"' + (m.user_id === r.me ? ' selected' : '') + '>' + esc(m.name) + (m.user_id === r.me ? ' (ich)' : '') + '</option>'; }).join('') + '</select>';
 			box.dataset.me = r.me;
@@ -1715,6 +1717,7 @@
 		var box = $('#b-members'); if (!box) return;
 		var base = '/farms/' + state.farm.id + '/members';
 		api(base).then(function (r) {
+			state.farm.members = r.members.length;
 			box.innerHTML = '<ul class="fb-list">' + r.members.map(function (m) {
 				return '<li style="cursor:default"><span>' + esc(m.name) + '<br><small>' + esc(m.email) + '</small></span><span><select class="m-role" data-id="' + m.user_id + '" style="width:auto">' + Object.keys(MROLES).map(function (k) { return '<option value="' + k + '"' + (k === m.role ? ' selected' : '') + '>' + MROLES[k] + '</option>'; }).join('') + '</select> <button class="fb-btn del icon m-del" data-id="' + m.user_id + '" aria-label="Mitglied entfernen" title="Mitglied entfernen">' + fbIcon('trash') + '</button></span></li>';
 			}).join('') + '</ul>';
