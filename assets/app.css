@@ -154,6 +154,10 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-legal summary{cursor:pointer}
 .fb-fhead .fb-sort button{all:unset;cursor:pointer;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit}
 .fb-fhead .fb-sort.on{color:var(--acc)}
+.fb-sorticon{width:15px;height:20px;margin-left:6px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.fb-sorticon .up,.fb-sorticon .down{opacity:.55}
+.fb-fhead .fb-sort.on .fb-sorticon{opacity:1}
+.fb-fhead .fb-sort.on.asc .fb-sorticon .up,.fb-fhead .fb-sort.on.desc .fb-sorticon .down{opacity:1}
 .fb-fhead .fb-filters th{background:var(--card);text-transform:none;letter-spacing:0;font-weight:400;position:static;padding:6px 8px;border-bottom:1px solid var(--line);min-width:120px}
 .fb-fhead .fb-filters input,.fb-fhead .fb-filters select{padding:6px 8px;font-size:.88rem;margin:0 0 4px}
 .fb-fhead .fb-quick{margin:0}

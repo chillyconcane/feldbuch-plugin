@@ -1040,10 +1040,19 @@
 
 	/* ---------- Filter & Sortierung der Eintragsliste ---------- */
 	var EF = { from: '', to: '', field: '', type: '', dev: '', crop: '', q: '', sort: 'date', dir: 'desc' };
+	function sortIcon() {
+		return '<svg class="fb-sorticon" viewBox="0 0 12 16" aria-hidden="true" focusable="false">' +
+			'<path class="down" d="M3.5 2v10M1.5 10l2 2 2-2"/>' +
+			'<path class="up" d="M8.5 14V4M6.5 6l2-2 2 2"/>' +
+		'</svg>';
+	}
 	function efHead() {
 		var crops = {}; state.entries.forEach(function (e) { if (e.crop) crops[e.crop] = 1; });
 		var sel = function (id, items) { return '<select id="' + id + '"><option value="">alle</option>' + items + '</select>'; };
-		var th = function (key, label) { var on = EF.sort === key; return '<th class="fb-sort' + (on ? ' on' : '') + '"><button type="button" data-sort="' + key + '" title="Sortieren">' + label + (on ? (EF.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</button></th>'; };
+		var th = function (key, label) {
+			var on = EF.sort === key, dir = on ? EF.dir : '';
+			return '<th class="fb-sort' + (on ? ' on ' + dir : '') + '" aria-sort="' + (on ? (EF.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button type="button" data-sort="' + key + '" title="Sortieren">' + label + sortIcon() + '</button></th>';
+		};
 		return '<tr>' + th('date', 'Durchgeführt') + th('field', 'Fläche') + th('type', 'Tätigkeit') + th('product', 'Mittel / Menge') + '<th></th></tr>' +
 			'<tr class="fb-filters"><th><input type="date" id="ef-from" title="Von"><input type="date" id="ef-to" title="Bis"><div class="fb-quick"><button type="button" data-q="year">Jahr</button><button type="button" data-q="30">30 Tage</button></div></th>' +
 			'<th>' + sel('ef-field', state.fields.map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join('')) + '</th>' +

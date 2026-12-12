@@ -74,6 +74,8 @@
 .fb-app[data-fb-mode="einfach"] .fb-table thead.fb-fhead tr:first-child th{display:block;background:none;border:0;padding:0;min-width:0}
 .fb-app[data-fb-mode="einfach"] .fb-table thead.fb-fhead tr:first-child th:empty{display:none}
 .fb-app[data-fb-mode="einfach"] .fb-table thead.fb-fhead tr:first-child .fb-sort button{min-height:72px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--inp);font-size:1rem;color:var(--ink)}
+.fb-app[data-fb-mode="einfach"] .fb-table thead.fb-fhead tr:first-child .fb-sort.on button{color:var(--acc)}
+.fb-app[data-fb-mode="einfach"] .fb-sorticon{width:18px;height:24px;margin-left:8px}
 .fb-app[data-fb-mode="einfach"] .fb-table thead tr.fb-filters{display:grid;grid-template-columns:1fr;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin:0 0 12px}
 .fb-app[data-fb-mode="einfach"] .fb-table thead tr.fb-filters th{display:block;background:none;border:0;padding:0;min-width:0}
 .fb-app[data-fb-mode="einfach"] .fb-table tbody{display:grid;grid-template-columns:1fr;gap:12px}
