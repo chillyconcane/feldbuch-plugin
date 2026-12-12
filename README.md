@@ -52,6 +52,10 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Auf der App-Seite ist die WordPress-Werkzeugleiste für alle ausgeblendet (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar_on_app', '__return_false' )`); auf anderen Seiten sehen Administratoren sie weiterhin. Administratoren finden den Weg ins Backend im Kontomenü der App unter „WordPress-Verwaltung“.
 
+## 0.17.1 – Versionsgleichstand
+
+Keine Plugin-Änderung. Theme und Plugin tragen dieselbe Versionsnummer; 0.17.1 liefert die Einzelbeitrag-Vorlage des Themes mit Beitragsbild und sichtbarer Hinweisbox.
+
 ## 0.17.0 – Offline-Einträge, Synchronisation und „Hier bin ich“
 
 - **Offline starten:** Die installierte App (verbundenes Gerät) öffnet nach dem ersten Online-Laden auch ohne Netz. Sie zeigt den letzten gespeicherten Stand aus IndexedDB: Flächen mit Geometrie, Geräte, Einstellungen, Planung, Kennungen, Erträge und die letzten 500 Einträge. Die Kopfzeile zeigt „Offline“ und „N Einträge warten“.
