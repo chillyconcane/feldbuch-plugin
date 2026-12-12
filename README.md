@@ -52,6 +52,15 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Auf der App-Seite ist die WordPress-Werkzeugleiste für alle ausgeblendet (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar_on_app', '__return_false' )`); auf anderen Seiten sehen Administratoren sie weiterhin. Administratoren finden den Weg ins Backend im Kontomenü der App unter „WordPress-Verwaltung“.
 
+## 1.0.0 – Free-Grenzen pro Betrieb und Gerätezuordnung
+
+- **Free-Plan pro Betrieb:** 1 Benutzer, 2 aktive Gerätezugänge und 3 Plätze (Benutzer plus Geräte). Die Grenzen gelten serverseitig bei Einladung, Beitritt, Mitgliederverwaltung, Geräteeinrichtung und Geräteregistrierung. Zählung und Vergabe des letzten Platzes laufen je Betrieb unter einem Datenbank-Lock.
+- **Portal-Modus:** In Einstellungen → agridoc einschaltbar. Ohne Portal-Modus (eigene Installation) bleiben die Grenzen aus.
+- **Gerätezuordnung:** `client.farm_id` ordnet jeden Gerätezugang genau einem Betrieb zu. Einrichtungsschlüssel merken sich den Betrieb; die Geräteliste zeigt nur Geräte dieses Betriebs. Bei mehreren Mitgliedschaften zählt ein Gerät für den Betrieb, in dem es eingerichtet wurde.
+- **Vorhandene Zugänge:** Geräte ohne Betrieb werden beim Update einmalig dem ersten Betrieb des Benutzers zugeordnet (Inhaber zuerst). Sie bleiben nutzbar; die Free-Grenze gilt danach für neue Geräte.
+- **Anzeige:** Startseite und Betrieb zeigen Benutzer- und Gerätezähler. Volle Aktionen sind gesperrt und nennen die Free-Grenze.
+- **Datenbank:** Version 16 ergänzt `client.farm_id`. Vor dem Update Datenbank sichern.
+
 ## 0.17.1 – Versionsgleichstand
 
 Keine Plugin-Änderung. Theme und Plugin tragen dieselbe Versionsnummer; 0.17.1 liefert die Einzelbeitrag-Vorlage des Themes mit Beitragsbild und sichtbarer Hinweisbox.

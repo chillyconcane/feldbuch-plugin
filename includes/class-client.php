@@ -302,7 +302,14 @@ class Feldbuch_Client {
 		if ( ! get_userdata( $target ) ) {
 			return new WP_Error( 'feldbuch_client_user', 'Dieser Benutzer wurde nicht gefunden.', array( 'status' => 404 ) );
 		}
-		$farm_id = $target === $uid ? Feldbuch_Platform::primary_farm( $uid ) : self::shared_farm( $uid, $target );
+		$requested = (int) $req->get_param( 'farm_id' );
+		$farm_id   = 0;
+		if ( $requested > 0 && null !== Feldbuch_DB::role( $requested, $target ) && ( $target === $uid || user_can( $uid, 'manage_options' ) || 'owner' === Feldbuch_DB::role( $requested, $uid ) ) ) {
+			$farm_id = $requested;
+		}
+		if ( ! $farm_id ) {
+			$farm_id = $target === $uid ? Feldbuch_Platform::primary_farm( $uid ) : self::shared_farm( $uid, $target );
+		}
 		if ( $target !== $uid && ! self::may_manage( $uid, $target ) ) {
 			return new WP_Error( 'feldbuch_client_forbidden', 'Du darfst für diese Person kein Gerät einrichten.', array( 'status' => 403 ) );
 		}
@@ -359,8 +366,9 @@ class Feldbuch_Client {
 	}
 
 	public static function self_rest( $req ) {
-		$uid     = get_current_user_id();
-		$farm_id = Feldbuch_Platform::primary_farm( $uid );
+		$uid       = get_current_user_id();
+		$requested = (int) $req->get_param( 'farm_id' );
+		$farm_id   = $requested > 0 ? Feldbuch_Platform::farm_for_user( $uid, $requested ) : Feldbuch_Platform::primary_farm( $uid );
 		if ( ! self::setup_allowed( $uid, $uid, $farm_id ) ) {
 			return new WP_Error( 'feldbuch_client_forbidden', 'Du darfst hier kein Gerät einrichten.', array( 'status' => 403 ) );
 		}

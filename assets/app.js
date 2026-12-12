@@ -560,7 +560,7 @@
                         { tab: 'stickstoff', title: 'Stickstoff', figure: fertilized, sum: 'Düngungen ' + cy, icon: 'stickstoff' },
                         { tab: 'geraete', title: 'Geräte', figure: due, sum: due ? (due === 1 ? 'Wartung anstehend' : 'Wartungen anstehend') : (devices.length ? devices.length + ' Geräte · nichts fällig' : 'Noch keine Geräte'), icon: 'geraete', action: w ? { act: 'new-device', label: 'Gerät anlegen' } : null },
                         { tab: 'export', title: 'Export', figure: active.length, sum: 'Einträge für PDF, CSV, JSON', icon: 'export' },
-                        { tab: 'betrieb', title: 'Betrieb', figure: mem + ' / ' + cli, sum: seatSum, icon: 'betrieb', action: (state.farm.role === 'owner' && !state.offline && (!mu || mem < mu)) ? { act: 'new-invite', label: 'Mitglied einladen' } : null },
+                        { tab: 'betrieb', title: 'Betrieb', figure: mem + cli, sum: seatSum, icon: 'betrieb', action: (state.farm.role === 'owner' && !state.offline && (!mu || mem < mu)) ? { act: 'new-invite', label: 'Mitglied einladen' } : null },
                         { tab: 'help', title: 'Hilfe', figure: '3', sum: 'Schritte – auch ohne Netz', icon: 'hilfe', help: true }
                 ];
                 function icon(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ( { start: '', eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>', planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>', stickstoff: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>', geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>', export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>', hilfe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.2-1.5 2.5"/><path d="M12 17h.01"/>' }[ k ] || '' ) + '</svg>'; }
@@ -1586,8 +1586,18 @@
 	}
 
 	/* ---------- Betrieb ---------- */
+	function syncFarmLimits() {
+		var mu = +state.farm.max_users || 0, mc = +state.farm.max_clients || 0, mem = +state.farm.members || 0, cli = +state.farm.clients || 0;
+		[['m-add', mu && mem >= mu], ['v-new', mu && mem >= mu], ['c-new', mc && cli >= mc], ['c-self', mc && cli >= mc]].forEach(function (p) {
+			var b = document.getElementById(p[0]); if (!b) return;
+			b.disabled = !!p[1]; b.title = p[1] ? 'Free-Grenze erreicht' : '';
+		});
+		var m = document.getElementById('b-memcount'); if (m) m.textContent = mem;
+		var c = document.getElementById('c-clicount'); if (c) c.textContent = cli;
+	}
 	function viewFarm() {
 		var own = state.farm.role === 'owner' && !state.offline;
+		var mu = +state.farm.max_users || 0, mc = +state.farm.max_clients || 0, mem = +state.farm.members || 0, cli = +state.farm.clients || 0;
 		var list = state.idents.map(function (i) { return '<li style="cursor:default"><span>' + esc(COUNTRIES[i.country] || i.country) + ' · ' + esc(IDKINDS[i.kind] || i.kind) + '<br><strong style="font-weight:600">' + esc(i.number) + '</strong></span>' + (own ? '<button class="fb-btn del icon" data-id="' + i.id + '" aria-label="Kennung löschen" title="Kennung löschen">' + fbIcon('trash') + '</button>' : '') + '</li>'; }).join('');
 		$('#fb-body').innerHTML = '<div class="fb-betrieb"><section class="fb-sec"><strong>' + esc(state.farm.name) + '</strong>' +
 			'<p><small>Betriebsnummer laut Anlage: ' + esc(state.farm.betriebsnummer || '–') + '</small></p>' +
@@ -1595,16 +1605,17 @@
 			'<hr><strong>Kennungen</strong><p><small>Betriebsnummer, UID oder Bio-Kontrollnummer je Land. Für Flächen im Ausland trage die dortige Nummer ein.</small></p>' +
 			'<ul class="fb-list">' + (list || '<li style="cursor:default">Noch keine Kennungen.</li>') + '</ul>' +
 			(own ? '<div class="fb-grid3"><div><label>Land</label><select id="i-country">' + countryOpts(false) + '</select></div><div><label>Art</label><select id="i-kind">' + opt(IDKINDS) + '</select></div><div><label>Nummer</label><input id="i-num"></div></div><button class="fb-btn" id="i-add">Kennung hinzufügen</button>' : '') +
-			'</section>' + (own ? '<section class="fb-sec"><strong>Mitglieder</strong><p><small>Inhaber dürfen alles. Mitarbeiter erfassen und ändern, aber nichts löschen. Erfasser erfassen nur neue Einträge, ohne Berichtigung und ohne Geräte. „Nur lesen“ sieht alles, ändert nichts. Die Person braucht bereits ein Konto.</small></p><div id="b-members">…</div>' +
+			'</section>' + (own ? '<section class="fb-sec"><strong>Mitglieder</strong><p><small>Inhaber dürfen alles. Mitarbeiter erfassen und ändern, aber nichts löschen. Erfasser erfassen nur neue Einträge, ohne Berichtigung und ohne Geräte. „Nur lesen“ sieht alles, ändert nichts. Die Person braucht bereits ein Konto.</small></p>' + (mu ? '<p><small><strong>Free: <span id="b-memcount">' + mem + '</span> von ' + mu + ' Benutzerplätzen belegt.</strong></small></p>' : '') + '<div id="b-members">…</div>' +
 				'<div class="fb-grid3"><div><label>E-Mail</label><input id="m-mail" type="email"></div><div><label>Rolle</label><select id="m-role"><option value="recorder">Erfasser</option><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div></div><button class="fb-btn" id="m-add">Mitglied hinzufügen</button>' +
 				'</section><section class="fb-sec"><strong>Einladung per QR-Code oder Link</strong><p><small>Die Person scannt den Code, meldet sich an (oder erstellt ein Konto) und ist danach Mitglied. Eine Einladung gilt höchstens 3 Tage.</small></p>' +
 				'<div class="fb-grid3"><div><label>Rolle</label><select id="v-role"><option value="recorder">Erfasser</option><option value="worker">Mitarbeiter</option><option value="viewer">Nur lesen</option></select></div><div><label>Gültig</label><select id="v-days"><option value="3">3 Tage</option><option value="1">1 Tag</option></select></div><div><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="v-once" style="width:auto"> nur einmal gültig</label></div></div>' +
 				'<button class="fb-btn" id="v-new">Einladung erstellen</button><div id="v-out"></div><div id="v-list"></div></section>' : '') +
-			'<section class="fb-sec fb-sec-wide fb-clients"><strong>Verbundene Handys, Tablets und PCs</strong><p><small>Ein verbundenes Gerät nutzt agridoc ohne Anmeldung und mit deinen Rechten. Jedes Gerät lässt sich jederzeit widerrufen.</small></p><div id="c-list">…</div>' +
+			'<section class="fb-sec fb-sec-wide fb-clients"><strong>Verbundene Handys, Tablets und PCs</strong><p><small>Ein verbundenes Gerät nutzt agridoc ohne Anmeldung und mit deinen Rechten. Jedes Gerät lässt sich jederzeit widerrufen.</small></p>' + (mc ? '<p><small><strong>Free: <span id="c-clicount">' + cli + '</span> von ' + mc + ' Geräteplätzen belegt.</strong></small></p>' : '') + '<div id="c-list">…</div>' +
 				(state.offline ? '<p><small>Offline: Geräte lassen sich nur mit Verbindung ändern.</small></p>' : '<div id="c-new-box"><label>Name des neuen Geräts</label><input id="c-name" value="' + esc(defaultClientName()) + '">' + (own ? '<div id="c-userbox"></div>' : '') +
 				'<div class="fb-join-btns"><button class="fb-btn" id="c-new" type="button">Neues Gerät einrichten</button><button class="fb-btn sec" id="c-self" type="button">Diese App auf diesem Gerät einrichten</button>' + (getTok() ? '<button class="fb-btn sec" id="c-disc" type="button">Dieses Gerät trennen</button>' : '') + '</div></div>') + '<div id="c-out"></div></section>' +
 			'<section class="fb-sec fb-prefs-box"><p><small>Gilt nur in der App und für dich auf allen deinen Geräten.</small></p><div id="p-mode"></div><div id="p-box"></div></section></div>';
 		clientsInit(own);
+		syncFarmLimits();
 		if (window.FeldbuchPrefs) {
                         window.FeldbuchPrefs.renderModePicker($('#p-mode'), function (mode) { return api('/me/prefs', { method: 'POST', body: { mode: mode } }); });
                         window.FeldbuchPrefs.renderPicker($('#p-box'), function (key) { return api('/me/prefs', { method: 'POST', body: { scheme: key } }); });
@@ -1641,7 +1652,7 @@
 		function list() {
 			var box = $('#c-list'); if (!box) return;
 			api('/clients' + q).then(function (r) {
-				if (own) state.farm.clients = r.clients.length;
+				if (own) { state.farm.clients = r.clients.length; syncFarmLimits(); }
 				box.innerHTML = r.clients.length ? '<ul class="fb-list">' + r.clients.map(function (c) {
 					return '<li style="cursor:default"><span><strong>' + esc(c.name) + '</strong><br><small>' + esc(c.user_name || '') + (c.platform ? ' · ' + esc(c.platform) : '') + ' · zuletzt aktiv ' + esc(fmtDay(c.last_used || c.created_at)) + '</small></span><button class="fb-btn del c-del" data-id="' + c.id + '" type="button">' + fbIcon('undo') + '<span>Widerrufen</span></button></li>';
 				}).join('') + '</ul>' : '<p><small>Noch keine Geräte verbunden.</small></p>';
@@ -1659,6 +1670,7 @@
 		if (cnew) cnew.onclick = function () {
 			var b = this, body = {}, u = $('#c-user'), ub = $('#c-userbox');
 			if (u && ub && +u.value !== +ub.dataset.me) body.target_user_id = +u.value;
+			body.farm_id = state.farm.id;
 			b.disabled = true;
 			api('/clients/setup-key', { method: 'POST', body: body }).then(function (r) {
 				b.disabled = false;
@@ -1670,7 +1682,7 @@
 		var cself = $('#c-self');
 		if (cself) cself.onclick = function () {
 			var b = this; b.disabled = true;
-			api('/clients/self', { method: 'POST', body: { name: $('#c-name').value } }).then(function (r) {
+			api('/clients/self', { method: 'POST', body: { name: $('#c-name').value, farm_id: state.farm.id } }).then(function (r) {
 				b.disabled = false; setTok(r.token); list();
 				var out = $('#c-out');
 				if (window.FeldbuchSetup) window.FeldbuchSetup.postit(out, C, { farm: state.farm.name, role: MROLES[state.farm.role] || state.farm.role }, function () { out.innerHTML = ''; });
@@ -1718,7 +1730,7 @@
 		var box = $('#b-members'); if (!box) return;
 		var base = '/farms/' + state.farm.id + '/members';
 		api(base).then(function (r) {
-			state.farm.members = r.members.length;
+			state.farm.members = r.members.length; syncFarmLimits();
 			box.innerHTML = '<ul class="fb-list">' + r.members.map(function (m) {
 				return '<li style="cursor:default"><span>' + esc(m.name) + '<br><small>' + esc(m.email) + '</small></span><span><select class="m-role" data-id="' + m.user_id + '" style="width:auto">' + Object.keys(MROLES).map(function (k) { return '<option value="' + k + '"' + (k === m.role ? ' selected' : '') + '>' + MROLES[k] + '</option>'; }).join('') + '</select> <button class="fb-btn del icon m-del" data-id="' + m.user_id + '" aria-label="Mitglied entfernen" title="Mitglied entfernen">' + fbIcon('trash') + '</button></span></li>';
 			}).join('') + '</ul>';
