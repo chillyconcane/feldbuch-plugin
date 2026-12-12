@@ -124,6 +124,6 @@ class Feldbuch_PWA {
 		}
 		$sw    = trailingslashit( home_url( '/' ) ) . '?feldbuch_sw=1';
 		$scope = self::scope_path();
-		echo '<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register(' . wp_json_encode( $sw ) . ',{scope:' . wp_json_encode( $scope ) . '}).catch(function(){});});}</script>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register(' . wp_json_encode( $sw ) . ',{scope:' . wp_json_encode( $scope ) . '}).then(function(){return navigator.serviceWorker.ready;}).then(function(reg){var u=[],r=[];try{performance.getEntriesByType("resource").forEach(function(e){if(e.name.indexOf(location.origin)===0){r.push(e.name);}});}catch(e){}if(reg.active){reg.active.postMessage({type:"cache-urls",shell:location.href,urls:r});}}).catch(function(){});});}</script>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 }

@@ -120,3 +120,8 @@
 /* Erfasser und Geräteblöcke: große Ziele */
 .fb-app[data-fb-mode="einfach"] .fb-devrow{min-height:72px}
 .fb-app[data-fb-mode="einfach"] .fb-devchildren .fb-devrow{min-height:72px}
+
+/* Zettel lesen (1.0.1): Ergebnis groß lesbar, Markierung deutlich */
+.fb-app[data-fb-mode="einfach"] .fb-zlist li{font-size:1.05rem;padding:10px 0}
+.fb-app[data-fb-mode="einfach"] .fb-ztext{font-size:1rem;max-height:40vh}
+.fb-app[data-fb-mode="einfach"] .fb-check{box-shadow:0 0 0 3px #b3342f}

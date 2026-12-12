@@ -103,6 +103,19 @@
                 more.appendChild( body );
                 wrap.appendChild( more );
 
+                var zettel = el( 'details', 'fb-help-more' );
+                zettel.appendChild( el( 'summary', null, 'Zettel lesen (Foto vom gedruckten Zettel)' ) );
+                var zbody = el( 'div', 'fb-help-more-body' );
+                [ 'Im Formular „Neuer Eintrag“ auf „Zettel lesen“ tippen und ein Foto machen. Das Foto bleibt auf dem Gerät und wird nicht hochgeladen.',
+                  'Erkannt werden Datum, Mittel, Zulassungsnummer, Menge und Fläche. Was unsicher ist, wird rot markiert. Bitte prüfen und ergänzen.',
+                  'Gespeichert wird erst mit „Eintrag speichern“. „Übernehmen“ füllt nur das Formular.',
+                  'Nur gedruckter Text. Handschrift wird nicht erkannt.',
+                  'Einmal mit Internet laden (Knopf „Jetzt laden“), danach funktioniert es auch ohne Netz.' ].forEach( function ( t ) {
+                        zbody.appendChild( el( 'p', null, t ) );
+                } );
+                zettel.appendChild( zbody );
+                wrap.appendChild( zettel );
+
                 var ext = el( 'div', 'fb-help-links' );
                 var help = safeUrl( opts.helpUrl );
                 if ( help ) {
