@@ -240,32 +240,44 @@ class Feldbuch_Client {
 	/* ---------- Zugang anlegen ---------- */
 
 	/** Legt den Zugang an und gibt array( Token, Zeile ) oder WP_Error zurück. */
-	private static function create_client( $uid, $name ) {
+	private static function create_client( $uid, $name, $farm_id = 0 ) {
 		global $wpdb;
-		$max = max( 1, (int) apply_filters( 'feldbuch_max_clients_per_user', self::MAX_CLIENTS, $uid ) );
-		if ( self::count_for( $uid ) >= $max ) {
-			return new WP_Error( 'feldbuch_client_max', 'Es sind schon ' . $max . ' Geräte verbunden. Bitte zuerst eines widerrufen.', array( 'status' => 409 ) );
-		}
+		$uid     = (int) $uid;
+		$farm_id = Feldbuch_Platform::farm_for_user( $uid, $farm_id );
+		$max     = max( 1, (int) apply_filters( 'feldbuch_max_clients_per_user', self::MAX_CLIENTS, $uid ) );
 		$platform = self::ua_platform();
-		$token    = self::gen_token();
-		$wpdb->insert(
-			self::tbl(),
-			array(
-				'user_id'    => $uid,
-				'name'       => self::clean_name( $name, $platform ),
-				'token_hash' => self::hash_token( $token ),
-				'platform'   => $platform,
-				'created_at' => gmdate( 'Y-m-d H:i:s' ),
-				'last_used'  => gmdate( 'Y-m-d' ),
-			)
-		);
-		$id = (int) $wpdb->insert_id;
-		if ( ! $id ) {
-			return new WP_Error( 'feldbuch_client_db', 'Zugang konnte nicht gespeichert werden.', array( 'status' => 500 ) );
-		}
-		return array(
-			$token,
-			array( 'id' => $id, 'name' => self::clean_name( $name, $platform ), 'platform' => $platform ),
+		$clean    = self::clean_name( $name, $platform );
+		return Feldbuch_Platform::with_lock(
+			$farm_id,
+			function () use ( $wpdb, $uid, $farm_id, $max, $platform, $clean ) {
+				if ( self::count_for( $uid ) >= $max ) {
+					return new WP_Error( 'feldbuch_client_max', 'Es sind schon ' . $max . ' Geräte verbunden. Bitte zuerst eines widerrufen.', array( 'status' => 409 ) );
+				}
+				if ( $farm_id > 0 && ! Feldbuch_Platform::can_add_client( $farm_id ) ) {
+					return new WP_Error( 'feldbuch_limit_client', Feldbuch_Platform::client_limit_message( $farm_id ), array( 'status' => 409 ) );
+				}
+				$token = self::gen_token();
+				$wpdb->insert(
+					self::tbl(),
+					array(
+						'user_id'    => $uid,
+						'farm_id'    => $farm_id,
+						'name'       => $clean,
+						'token_hash' => self::hash_token( $token ),
+						'platform'   => $platform,
+						'created_at' => gmdate( 'Y-m-d H:i:s' ),
+						'last_used'  => gmdate( 'Y-m-d' ),
+					)
+				);
+				$id = (int) $wpdb->insert_id;
+				if ( ! $id ) {
+					return new WP_Error( 'feldbuch_client_db', 'Zugang konnte nicht gespeichert werden.', array( 'status' => 500 ) );
+				}
+				return array(
+					$token,
+					array( 'id' => $id, 'farm_id' => $farm_id, 'name' => $clean, 'platform' => $platform ),
+				);
+			}
 		);
 	}
 
@@ -290,19 +302,22 @@ class Feldbuch_Client {
 		if ( ! get_userdata( $target ) ) {
 			return new WP_Error( 'feldbuch_client_user', 'Dieser Benutzer wurde nicht gefunden.', array( 'status' => 404 ) );
 		}
-		$farm_id = $target === $uid ? 0 : self::shared_farm( $uid, $target );
+		$farm_id = $target === $uid ? Feldbuch_Platform::primary_farm( $uid ) : self::shared_farm( $uid, $target );
 		if ( $target !== $uid && ! self::may_manage( $uid, $target ) ) {
 			return new WP_Error( 'feldbuch_client_forbidden', 'Du darfst für diese Person kein Gerät einrichten.', array( 'status' => 403 ) );
 		}
 		if ( ! self::setup_allowed( $uid, $target, $farm_id ) ) {
 			return new WP_Error( 'feldbuch_client_forbidden', 'Du darfst hier kein Gerät einrichten.', array( 'status' => 403 ) );
 		}
+		if ( $farm_id > 0 && ! Feldbuch_Platform::can_add_client( $farm_id ) ) {
+			return new WP_Error( 'feldbuch_limit_client', Feldbuch_Platform::client_limit_message( $farm_id ), array( 'status' => 409 ) );
+		}
 		$app = Feldbuch_Access::app_url();
 		if ( ! $app ) {
 			return new WP_Error( 'feldbuch_client_page', 'Es gibt keine Seite mit dem Feldbuch-Shortcode.', array( 'status' => 409 ) );
 		}
 		$key = self::gen_key();
-		set_transient( 'fb_sk_' . self::hash_token( self::normalize_key( $key ) ), array( 'user_id' => $target, 'by' => $uid ), self::KEY_TTL );
+		set_transient( 'fb_sk_' . self::hash_token( self::normalize_key( $key ) ), array( 'user_id' => $target, 'by' => $uid, 'farm_id' => $farm_id ), self::KEY_TTL );
 		return array(
 			'key'        => $key,
 			'url'        => $app,
@@ -331,7 +346,7 @@ class Feldbuch_Client {
 		if ( ! $user ) {
 			return $bad;
 		}
-		$res = self::create_client( $uid, $req->get_param( 'name' ) );
+		$res = self::create_client( $uid, $req->get_param( 'name' ), (int) ( $data['farm_id'] ?? 0 ) );
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}
@@ -344,11 +359,12 @@ class Feldbuch_Client {
 	}
 
 	public static function self_rest( $req ) {
-		$uid = get_current_user_id();
-		if ( ! self::setup_allowed( $uid, $uid, 0 ) ) {
+		$uid     = get_current_user_id();
+		$farm_id = Feldbuch_Platform::primary_farm( $uid );
+		if ( ! self::setup_allowed( $uid, $uid, $farm_id ) ) {
 			return new WP_Error( 'feldbuch_client_forbidden', 'Du darfst hier kein Gerät einrichten.', array( 'status' => 403 ) );
 		}
-		$res = self::create_client( $uid, $req->get_param( 'name' ) );
+		$res = self::create_client( $uid, $req->get_param( 'name' ), $farm_id );
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}
@@ -364,7 +380,7 @@ class Feldbuch_Client {
 		}
 		$u = get_userdata( (int) $c->user_id );
 		return array(
-			'client' => array( 'id' => (int) $c->id, 'name' => $c->name, 'platform' => $c->platform ),
+			'client' => array( 'id' => (int) $c->id, 'farm_id' => (int) $c->farm_id, 'name' => $c->name, 'platform' => $c->platform ),
 			'user'   => array( 'id' => (int) $c->user_id, 'name' => $u ? $u->display_name : '' ),
 			'farms'  => self::farms_out( (int) $c->user_id, true ),
 		);
@@ -385,12 +401,19 @@ class Feldbuch_Client {
 			$uids = array_values( array_unique( $uids ) );
 		}
 		$ph   = implode( ',', array_fill( 0, count( $uids ), '%d' ) );
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, user_id, name, platform, created_at, last_used FROM ' . self::tbl() . " WHERE revoked_at IS NULL AND user_id IN ($ph) ORDER BY id DESC", $uids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$sql  = 'SELECT id, user_id, farm_id, name, platform, created_at, last_used FROM ' . self::tbl() . " WHERE revoked_at IS NULL AND user_id IN ($ph)";
+		$args = $uids;
+		if ( $fid > 0 ) {
+			$sql   .= ' AND (farm_id=%d OR farm_id=0)';
+			$args[] = $fid;
+		}
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql . ' ORDER BY id DESC', $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$out  = array();
 		foreach ( $rows as $r ) {
 			$u     = get_userdata( (int) $r->user_id );
 			$out[] = array(
 				'id'         => (int) $r->id,
+				'farm_id'    => (int) $r->farm_id,
 				'name'       => $r->name,
 				'user_id'    => (int) $r->user_id,
 				'user_name'  => $u ? $u->display_name : '',

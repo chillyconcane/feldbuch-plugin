@@ -19,6 +19,7 @@ define( 'FELDBUCH_URL', plugin_dir_url( __FILE__ ) );
 require_once FELDBUCH_DIR . 'includes/class-identity.php';
 require_once FELDBUCH_DIR . 'includes/class-entry-time.php';
 require_once FELDBUCH_DIR . 'includes/class-db.php';
+require_once FELDBUCH_DIR . 'includes/class-platform.php';
 require_once FELDBUCH_DIR . 'includes/class-geo.php';
 require_once FELDBUCH_DIR . 'includes/class-rules.php';
 require_once FELDBUCH_DIR . 'includes/class-invite.php';

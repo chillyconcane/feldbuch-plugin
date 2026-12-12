@@ -544,8 +544,9 @@
                         return d.maint_status === 'faellig' || d.maint_status === 'bald' || (d.insp && (d.insp.status === 'abgelaufen' || d.insp.status === 'bald'));
                 }).length;
                 var pending = (state.pending || []).length;
-                var licUntil = String(state.farm.license_until || '');
-                var lic = /^\d{4}-\d{2}-\d{2}/.test(licUntil) ? 'Lizenz gültig bis ' + fmtDate(licUntil.slice(0, 10)) : 'Lizenz nicht hinterlegt';
+                var mem = +state.farm.members || 0, cli = +state.farm.clients || 0;
+                var mu = +state.farm.max_users || 0, mc = +state.farm.max_clients || 0;
+                var seatSum = (mu ? mem + '/' + mu + ' Benutzer' : 'Benutzer') + ' · ' + (mc ? cli + '/' + mc + ' Geräte' : 'Geräte');
                 var w = canWrite(), ce = canEntry(), canNew = ce && !(state.offline && !getTok());
                 var tiles = isRecorder() ? [
                         { tab: 'eintraege', title: 'Eintrag machen', figure: yearEntries.length, sum: 'Einträge in ' + cy, icon: 'eintraege', entry: true },
@@ -559,7 +560,7 @@
                         { tab: 'stickstoff', title: 'Stickstoff', figure: fertilized, sum: 'Düngungen ' + cy, icon: 'stickstoff' },
                         { tab: 'geraete', title: 'Geräte', figure: due, sum: due ? (due === 1 ? 'Wartung anstehend' : 'Wartungen anstehend') : (devices.length ? devices.length + ' Geräte · nichts fällig' : 'Noch keine Geräte'), icon: 'geraete', action: w ? { act: 'new-device', label: 'Gerät anlegen' } : null },
                         { tab: 'export', title: 'Export', figure: active.length, sum: 'Einträge für PDF, CSV, JSON', icon: 'export' },
-                        { tab: 'betrieb', title: 'Betrieb', figure: (state.farm.members || 0) + ' / ' + (state.farm.clients || 0), sum: 'Benutzer / Geräte · ' + lic, icon: 'betrieb', action: (state.farm.role === 'owner' && !state.offline) ? { act: 'new-invite', label: 'Mitglied einladen' } : null },
+                        { tab: 'betrieb', title: 'Betrieb', figure: mem + ' / ' + cli, sum: seatSum, icon: 'betrieb', action: (state.farm.role === 'owner' && !state.offline && (!mu || mem < mu)) ? { act: 'new-invite', label: 'Mitglied einladen' } : null },
                         { tab: 'help', title: 'Hilfe', figure: '3', sum: 'Schritte – auch ohne Netz', icon: 'hilfe', help: true }
                 ];
                 function icon(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ( { start: '', eintraege: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', flaechen: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>', planung: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', ertraege: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>', stickstoff: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>', geraete: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M10 17h6M4 14V8h8l3 4h4v6"/>', export: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', betrieb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>', hilfe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.2-1.5 2.5"/><path d="M12 17h.01"/>' }[ k ] || '' ) + '</svg>'; }
