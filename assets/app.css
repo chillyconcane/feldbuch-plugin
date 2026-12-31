@@ -56,6 +56,14 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-app .fb-btn.del:hover,.fb-app .fb-btn.del:focus-visible{color:var(--down,#8a2a1c);border-color:var(--down,#8a2a1c);background:var(--errbg,#fbe9e7)}
 .fb-app .fb-btn.del:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 .fb-app .fb-btn.del.icon{width:44px;padding:0}
+.fb-app .fb-btn.sec.icon{width:44px;padding:0}
+.fb-app .fb-btn.sec.icon .fb-ico{width:18px;height:18px;flex:0 0 18px}
+.fb-factions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.fb-fov-map{height:280px;margin:14px 0;border-radius:var(--r);border:1px solid var(--line)}
+.fb-fov-data{max-width:560px;margin:10px 0 4px}
+.fb-fov-data th{text-align:left;color:var(--mut);font-weight:600;padding:4px 14px 4px 0;white-space:nowrap;vertical-align:top}
+.fb-fov-data td{padding:4px 0}
+.fb-fov-entries{max-height:none}
 .fb-app hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .fb-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .fb-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
