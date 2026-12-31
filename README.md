@@ -61,6 +61,7 @@ Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-
 - **Offline:** Nach einmaligem Laden (Knopf „Jetzt laden“, ca. 5 MB) arbeitet die Erkennung ohne Netz. Der Service Worker legt die OCR-Dateien nach dem ersten Gebrauch in den Cache.
 - **Offline-Hülle:** Die App-Seite und die beim ersten Öffnen geladenen Dateien werden jetzt nach dem ersten Besuch gespeichert (Nachricht an den Service Worker). Vorher lag die Hülle erst nach dem zweiten Besuch im Cache.
 - **Hilfe:** Neuer Abschnitt „Zettel lesen“ in der Kurzhilfe.
+- **Wortwahl:** Auf der Betrieb-Seite heißt der Abschnitt jetzt „Personen“, der Knopf „Person hinzufügen“ und die Aktion „Person einladen“. Rollen, Rechte und technische Bezeichner (`member`, `farm_user`) bleiben unverändert.
 - Keine Änderung an Datenbank, REST, Rollen, PSM-Register, Lizenz und PDF.
 
 ## 1.0.0 – Free-Grenzen pro Betrieb und Gerätezuordnung
