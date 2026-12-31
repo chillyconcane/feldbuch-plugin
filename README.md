@@ -62,6 +62,8 @@ Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-
 - **Offline-Hülle:** Die App-Seite und die beim ersten Öffnen geladenen Dateien werden jetzt nach dem ersten Besuch gespeichert (Nachricht an den Service Worker). Vorher lag die Hülle erst nach dem zweiten Besuch im Cache.
 - **Hilfe:** Neuer Abschnitt „Zettel lesen“ in der Kurzhilfe.
 - **Wortwahl:** Auf der Betrieb-Seite heißt der Abschnitt jetzt „Personen“, der Knopf „Person hinzufügen“ und die Aktion „Person einladen“. Rollen, Rechte und technische Bezeichner (`member`, `farm_user`) bleiben unverändert.
+- **Geräte-Kachel:** Die Kachel trennt Bestand und Wartungsstand, z. B. „1 Gespann · 2 Maschinen“ mit „Keine Wartung oder Prüfung fällig“ darunter. Vorher stand dort die Zahl der fälligen Arbeiten, die wie eine Geräteanzahl aussah. Gespanne werden wie in der Geräteübersicht gruppiert, jede Maschine zählt einmal.
+- **Flächen-Übersicht:** Jede Fläche hat in der Liste „Übersicht“: reine Leseansicht mit Flächendaten, Karte auf die Fläche zentriert und den letzten 25 Einträgen, ohne Bearbeiten, Berichtigen oder Löschen. Mit Schreibrecht steht daneben ein Stiftsymbol „Fläche bearbeiten“, das das vorhandene Formular öffnet.
 - Keine Änderung an Datenbank, REST, Rollen, PSM-Register, Lizenz und PDF.
 
 ## 1.0.0 – Free-Grenzen pro Betrieb und Gerätezuordnung
