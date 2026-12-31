@@ -52,6 +52,17 @@ Im PSM-Assistenten liest „Etikett fotografieren" Zulassungsnummer und Handelsn
 
 Jede Fläche kann an eine Kennung des Betriebs (Betriebsnummer, ersatzweise Bio-Kontrollnummer) gehängt werden. Gibt es für das Land nur eine, wird sie automatisch verwendet und nicht angezeigt. Auf der App-Seite ist die WordPress-Werkzeugleiste für alle ausgeblendet (abschaltbar mit `add_filter( 'feldbuch_hide_admin_bar_on_app', '__return_false' )`); auf anderen Seiten sehen Administratoren sie weiterhin. Administratoren finden den Weg ins Backend im Kontomenü der App unter „WordPress-Verwaltung“.
 
+## 1.0.1 – Zettel lesen (gedruckter Text, lokal)
+
+- **Ablauf:** Im Formular „Neuer Eintrag“ gibt es „Zettel lesen“. Foto aufnehmen oder wählen, die Texterkennung läuft auf dem Gerät (Tesseract, deutsche Sprachdaten), das Ergebnis erscheint als Liste mit Datum, Mittel, Zulassungsnummer, Menge und Fläche. „Übernehmen“ füllt nur das Formular; gespeichert wird erst mit „Eintrag speichern“.
+- **Datenschutz:** Das Foto verlässt das Gerät nicht und wird nach dem Übernehmen verworfen. Es gibt keinen Upload und kein Foto-Archiv.
+- **Markierung:** Was unsicher ist, wird rot umrandet und in der Übernahme genannt. Nichts wird stillschweigend gesetzt.
+- **Grenzen:** Nur gedruckter Text; Handschrift wird nicht erkannt. Ein Foto je Vorgang, keine Mehrseiten.
+- **Offline:** Nach einmaligem Laden (Knopf „Jetzt laden“, ca. 5 MB) arbeitet die Erkennung ohne Netz. Der Service Worker legt die OCR-Dateien nach dem ersten Gebrauch in den Cache.
+- **Offline-Hülle:** Die App-Seite und die beim ersten Öffnen geladenen Dateien werden jetzt nach dem ersten Besuch gespeichert (Nachricht an den Service Worker). Vorher lag die Hülle erst nach dem zweiten Besuch im Cache.
+- **Hilfe:** Neuer Abschnitt „Zettel lesen“ in der Kurzhilfe.
+- Keine Änderung an Datenbank, REST, Rollen, PSM-Register, Lizenz und PDF.
+
 ## 1.0.0 – Free-Grenzen pro Betrieb und Gerätezuordnung
 
 - **Free-Plan pro Betrieb:** 1 Benutzer, 2 aktive Gerätezugänge und 3 Plätze (Benutzer plus Geräte). Die Grenzen gelten serverseitig bei Einladung, Beitritt, Mitgliederverwaltung, Geräteeinrichtung und Geräteregistrierung. Zählung und Vergabe des letzten Platzes laufen je Betrieb unter einem Datenbank-Lock.

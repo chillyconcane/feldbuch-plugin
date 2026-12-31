@@ -982,7 +982,7 @@
 		state.capture = null;
 		var form = w ? '<details class="fb-acc" id="e-new"' + ((!state.entries.length || state.openEntry) ? ' open' : '') + '><summary>+ Neuer Eintrag</summary><div id="e-corr" class="fb-msg" style="display:none;grid-column:1/-1;margin-top:14px"></div><div class="fb-accbody fb-eform">' +
 			'<div class="fb-ecol"><div class="fb-grid3"><div><label>Tätigkeit</label><select id="e-type">' + opt(TYPES) + '</select></div><div><label>Durchgeführt am</label><input type="date" id="e-date" value="' + today() + '"></div><div><label>Uhrzeit (optional)</label><input type="time" id="e-time"></div></div>' +
-			'<div class="fb-loc"><button type="button" class="fb-btn sec" id="e-loc">Hier bin ich</button> <span id="e-loc-state" class="fb-ahint" role="status"></span></div>' +
+			                        '<div class="fb-loc"><button type="button" class="fb-btn sec" id="e-loc">Hier bin ich</button> <button type="button" class="fb-btn sec" id="e-zettel" title="Gedruckten Text vom Foto übernehmen">Zettel lesen</button> <span id="e-loc-state" class="fb-ahint" role="status"></span></div>' +
 			'<label>Flächen</label><div class="fb-checks">' + (state.fields.map(function (f) { return '<label><input type="checkbox" class="e-f" value="' + f.id + '"' + (state.fields.length === 1 ? ' checked' : '') + '> ' + esc(f.name) + ' (' + fmtNum(f.area_ha, 2) + ' ha)</label>'; }).join('') || '<small>Zuerst Flächen anlegen.</small>') + '</div>' +
 			'</div><div class="fb-ecol"><div id="e-ps"><div id="e-assist" class="fb-assist"></div><label id="e-prodlbl">Mittel / Produkt</label><input id="e-product" list="e-prodlist"><datalist id="e-prodlist">' + knownProducts() + '</datalist>' +
 			'<div id="e-pshint" class="fb-ahint"></div><div class="fb-grid2" id="e-psx"><div><label id="e-reglbl">Zulassungsnr. *</label><input id="e-reg"></div><div><label>Wartefrist (Tage)</label><input id="e-wait" inputmode="numeric"></div></div>' +
@@ -1059,6 +1059,8 @@
 				if (st) st.textContent = 'Standort übernommen';
 			}, function () { if (st) st.textContent = 'Standort nicht freigegeben oder Zeitüberschreitung'; });
 		};
+		var zettelBtn = $('#e-zettel');
+		if (zettelBtn) zettelBtn.onclick = zettelDialog;
 		var tEl = $('#e-time');
 		if (tEl) {
 			tEl.oninput = function () { tEl.dataset.auto = ''; };
@@ -1328,7 +1330,212 @@
 		return { regs: regs, names: names };
 	}
 
-	function assistPsm(p, close) {
+	        /* ---------- Zettel lesen: gedruckten Text lokal erkennen und das Formular vorbefüllen ---------- */
+        function pad2(n) { return (n < 10 ? '0' : '') + n; }
+        function normText(s) {
+                return String(s == null ? '' : s).toLowerCase()
+                        .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+                        .replace(/[^a-z0-9]+/g, ' ').trim();
+        }
+        function parseZettelDate(text) {
+                var m = text.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/), d, mo, y, t;
+                if (m) {
+                        d = +m[1]; mo = +m[2]; y = +m[3]; t = new Date(y, mo - 1, d);
+                        if (t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d) { return { value: y + '-' + pad2(mo) + '-' + pad2(d), sure: true }; }
+                }
+                m = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+                if (m) {
+                        y = +m[1]; mo = +m[2]; d = +m[3]; t = new Date(y, mo - 1, d);
+                        if (t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d) { return { value: y + '-' + pad2(mo) + '-' + pad2(d), sure: true }; }
+                }
+                m = text.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{2})\b/);
+                if (m) {
+                        d = +m[1]; mo = +m[2]; y = +m[3] < 70 ? 2000 + +m[3] : 1900 + +m[3]; t = new Date(y, mo - 1, d);
+                        if (t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d) { return { value: y + '-' + pad2(mo) + '-' + pad2(d), sure: false }; }
+                }
+                return null;
+        }
+        function parseZettelAmount(text) {
+                /* Tesseract liest das kleine l gern als I, 1 oder |. */
+                var t = text.replace(/\|/g, '/').replace(/([Il1])\s*\/\s*ha\b/g, 'l/ha');
+                var m = t.match(/(\d{1,4}(?:[.,]\d{1,3})?)\s*(ml|kg|g|l|lt|liter)\s*(?:\/|pro|je)\s*ha\b/i);
+                if (!m) { return null; }
+                var u = m[2].toLowerCase();
+                return { value: m[1].replace(',', '.'), unit: u === 'kg' ? 'kg/ha' : (u === 'g' ? 'g/ha' : (u === 'ml' ? 'ml/ha' : 'l/ha')), sure: false };
+        }
+        function parseZettelReg(text) {
+                var m = text.match(/(\d{3,5})\s*[-–—]\s*(\d{1,2})(?!\d)/);
+                return m ? { value: m[1] + '-' + m[2], sure: true } : null;
+        }
+        /* Zwei Schreibweisen: mit ae/oe/ue und ohne, damit OCR-Reste wie "Sud" für "Süd" zählen. */
+        function zettelVariants(s) {
+                var a = normText(s);
+                return [a, a.replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u')];
+        }
+        function zettelClose(a, b) {
+                if (a === b) { return true; }
+                if (a.length >= 4 && b.length >= 4 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) { return true; }
+                if (Math.abs(a.length - b.length) > 1 || a.length < 5) { return false; }
+                var i = 0, j = 0, diff = 0;
+                while (i < a.length && j < b.length) {
+                        if (a[i] === b[j]) { i++; j++; continue; }
+                        if (++diff > 1) { return false; }
+                        if (a.length > b.length) { i++; } else if (b.length > a.length) { j++; } else { i++; j++; }
+                }
+                return diff + (a.length - i) + (b.length - j) <= 1;
+        }
+        /* Bestes bekanntes Wort im Text: ganze Treffer schlagen Teiltreffer, mindestens 70 % der Wörter müssen vorkommen. */
+        function zettelPick(text, cands) {
+                var toks = (' ' + normText(text) + ' ').split(' ').filter(Boolean), best = null;
+                cands.forEach(function (c) {
+                        var v = c.value || c;
+                        if (normText(v).length < 3) { return; }
+                        var score = 0;
+                        zettelVariants(v).forEach(function (n) {
+                                var parts = n.split(' ').filter(Boolean), hit = 0;
+                                parts.forEach(function (k) {
+                                        if (toks.some(function (x) { return zettelClose(x, k); })) { hit++; }
+                                });
+                                var sc = parts.length ? hit / parts.length : 0;
+                                if (toks.join(' ').indexOf(' ' + n + ' ') >= 0) { sc = Math.max(sc, 0.95); }
+                                score = Math.max(score, sc);
+                        });
+                        if (score >= 0.7 && (!best || score > best.score)) { best = { value: v, score: score, cand: c }; }
+                });
+                return best;
+        }
+        function parseZettel(text) {
+                var plist = [], dl = $('#e-prodlist');
+                if (dl) { Array.prototype.forEach.call(dl.options, function (o) { if (o.value) { plist.push({ value: o.value }); } }); }
+                state.entries.forEach(function (e) { if (e.product && !plist.some(function (x) { return x.value === e.product; })) { plist.push({ value: e.product }); } });
+                var fp = zettelPick(text, state.fields.map(function (f) { return { value: f.name, field: f }; }));
+                return {
+                        date: parseZettelDate(text),
+                        amount: parseZettelAmount(text),
+                        reg: parseZettelReg(text),
+                        product: zettelPick(text, plist),
+                        field: fp ? { id: fp.cand.field.id, name: fp.cand.field.name, crop: fp.cand.field.crop || '', score: fp.score } : null
+                };
+        }
+        function zettelMark(el, unsure) { if (el) { el.classList.toggle('fb-check', !!unsure); } }
+        /* Füllt nur Felder; gespeichert wird erst mit "Eintrag speichern". */
+        function zettelApply(p) {
+                var done = [], unsure = [];
+                if (p.date) {
+                        $('#e-date').value = p.date.value;
+                        zettelMark($('#e-date'), !p.date.sure);
+                        done.push('Datum ' + fmtDate(p.date.value));
+                        if (!p.date.sure) { unsure.push('Datum'); }
+                }
+                if (p.product) {
+                        var pr = $('#e-product');
+                        pr.value = p.product.value;
+                        pr.dispatchEvent(new Event('input', { bubbles: true }));
+                        zettelMark(pr, p.product.score < 0.95);
+                        done.push('Mittel ' + p.product.value);
+                        if (p.product.score < 0.95) { unsure.push('Mittel'); }
+                }
+                if (p.reg) { $('#e-reg').value = p.reg.value; done.push('Zul.-Nr. ' + p.reg.value); }
+                if (p.amount && $('#e-amtbox').style.display !== 'none') {
+                        var uo = Array.prototype.filter.call($('#e-unit').options, function (o) { return o.value.toLowerCase() === p.amount.unit.toLowerCase(); })[0];
+                        $('#e-amt').value = p.amount.value.replace('.', ',');
+                        if (uo) { $('#e-unit').value = uo.value; }
+                        zettelMark($('#e-amt'), true);
+                        zettelMark($('#e-unit'), !uo);
+                        done.push('Menge ' + p.amount.value.replace('.', ',') + ' ' + (uo ? uo.value : p.amount.unit));
+                        unsure.push('Menge');
+                }
+                if (p.field) {
+                        root.querySelectorAll('.e-f').forEach(function (c) { c.checked = String(c.value) === String(p.field.id); });
+                        if (p.field.crop) { $('#e-crop').value = p.field.crop; zettelMark($('#e-crop'), true); }
+                        done.push('Fläche ' + p.field.name);
+                        if (p.field.score < 0.95) { unsure.push('Fläche'); }
+                }
+                if (!done.length) { return false; }
+                msg('Aus dem Zettel übernommen: ' + done.join(', ') + '. Bitte prüfen und dann speichern.' + (unsure.length ? ' Markiert: ' + unsure.join(', ') + '.' : ''));
+                return true;
+        }
+        function zettelResult(text, res, st, close) {
+                var p = parseZettel(text), rows = [];
+                function row(label, val, unsure) {
+                        rows.push('<li>' + esc(label) + ': <span class="fb-zval">' + (val ? esc(val) : 'nicht erkannt') + '</span>' + (unsure ? ' ' + chip('bitte prüfen', 'warn') : '') + '</li>');
+                }
+                row('Datum', p.date ? fmtDate(p.date.value) : '', p.date && !p.date.sure);
+                row('Mittel', p.product ? p.product.value : '', p.product && p.product.score < 0.95);
+                row('Zulassungsnummer', p.reg ? p.reg.value : '');
+                row('Menge', p.amount ? p.amount.value.replace('.', ',') + ' ' + p.amount.unit : '', !!p.amount);
+                row('Fläche', p.field ? p.field.name : '', p.field && p.field.score < 0.95);
+                var any = !!(p.date || p.product || p.reg || p.amount || p.field);
+                res.innerHTML = '<ul class="fb-zlist">' + rows.join('') + '</ul>' +
+                        '<details><summary>Erkannter Text</summary><div class="fb-ztext">' + esc(text.trim()) + '</div></details>' +
+                        '<div class="fb-zactions"><button type="button" class="fb-btn" id="zt-apply"' + (any ? '' : ' disabled') + '>' + (any ? 'Übernehmen' : 'Nichts erkannt') + '</button> <button type="button" class="fb-btn sec" id="zt-again">Anderes Foto</button></div>' +
+                        '<p class="fb-ahint">Nichts wird gespeichert. „Übernehmen“ füllt nur das Formular, gespeichert wird erst mit „Eintrag speichern“. Handschrift wird nicht erkannt.</p>';
+                $('#zt-apply').onclick = function () {
+                        if (zettelApply(p)) { close(); } else { st.textContent = 'Es konnte nichts übernommen werden.'; }
+                };
+                $('#zt-again').onclick = function () { res.innerHTML = ''; $('#zt-prev').innerHTML = ''; $('#zt-file').click(); };
+        }
+        function zettelDialog() {
+                var m = document.createElement('div'), objUrl = '';
+                m.className = 'fb-modal';
+                m.innerHTML = '<div class="fb-mbox" role="dialog" aria-modal="true" aria-labelledby="zt-title">' +
+                        '<button type="button" class="fb-mclose" aria-label="Schließen">×</button>' +
+                        '<div class="fb-mbody">' +
+                        '<h3 class="fb-mtitle" id="zt-title">Zettel lesen</h3>' +
+                        '<p class="fb-ahint">Gedruckter Text, zum Beispiel ein Lieferschein oder eine Notiz. Das Foto bleibt auf dem Gerät und wird nach dem Übernehmen verworfen. Handschrift wird nicht erkannt.</p>' +
+                        '<label class="fb-btn sec fb-photo" title="Das Foto wird nur auf deinem Gerät ausgewertet">Foto aufnehmen oder wählen<input type="file" id="zt-file" accept="image/*" capture="environment" hidden></label>' +
+                        '<div id="zt-prev" class="fb-zprev"></div>' +
+                        '<div id="zt-status" class="fb-ahint" role="status"></div>' +
+                        '<div id="zt-res"></div>' +
+                        '<p class="fb-ahint" id="zt-off">Für Offline: Texterkennung einmal laden (ca. 5 MB). <button type="button" class="fb-btn sec" id="zt-load">Jetzt laden</button></p>' +
+                        '</div></div>';
+                root.appendChild(m);
+                var onkey = function (e) { if (e.key === 'Escape') { close(); } };
+                function close() {
+                        document.removeEventListener('keydown', onkey);
+                        if (objUrl) { URL.revokeObjectURL(objUrl); }
+                        if (m.parentNode) { m.parentNode.removeChild(m); }
+                }
+                document.addEventListener('keydown', onkey);
+                m.onclick = function (e) { if (e.target === m) { close(); } };
+                m.querySelector('.fb-mclose').onclick = close;
+
+                $('#zt-load').onclick = function () {
+                        var b = this, st = $('#zt-status'), u = FELDBUCH.ocr;
+                        var files = ['tesseract.min.js', 'worker.min.js', 'tesseract-core-simd-lstm.wasm.js', 'deu.traineddata.gz'];
+                        b.disabled = true;
+                        b.textContent = 'Lädt …';
+                        files.reduce(function (pr, f) {
+                                return pr.then(function () { st.textContent = 'Lade ' + f + ' …'; return fetch(u + f, { cache: 'reload' }).then(function (r) { if (!r.ok) { throw new Error('Laden fehlgeschlagen: ' + f); } }); });
+                        }, Promise.resolve()).then(function () { st.textContent = 'Texterkennung ist jetzt offline verfügbar.'; b.textContent = 'Geladen'; })
+                                .catch(function (e) { st.textContent = e.message; b.disabled = false; b.textContent = 'Jetzt laden'; });
+                };
+
+                $('#zt-file').onchange = function () {
+                        var file = this.files && this.files[0]; if (!file) { return; }
+                        var prev = $('#zt-prev'), st = $('#zt-status'), res = $('#zt-res');
+                        res.innerHTML = '';
+                        if (objUrl) { URL.revokeObjectURL(objUrl); }
+                        objUrl = URL.createObjectURL(file);
+                        prev.innerHTML = '<img alt="Vorschau des Fotos" src="' + objUrl + '">';
+                        st.textContent = 'Foto wird vorbereitet …';
+                        var cancelled = false;
+                        var h = window.FeldbuchBusy ? window.FeldbuchBusy.begin({ long: true, text: 'Zettel wird gelesen …', onCancel: function () { cancelled = true; st.textContent = 'Abgebrochen.'; } }) : null;
+                        var chain = shrinkImage(file).then(function (blob) {
+                                return getOcr(function (t) { st.textContent = t; }).then(function (w) { st.textContent = 'Text wird gelesen …'; return w.recognize(blob); });
+                        }).then(function (out) {
+                                if (cancelled) { return; }
+                                var text = (out.data && out.data.text) || '';
+                                if (!text.trim()) { st.textContent = 'Kein Text erkannt. Bitte näher, gerade und mit gutem Licht fotografieren.'; return; }
+                                st.textContent = '';
+                                zettelResult(text, res, st, close);
+                        });
+                        Promise.race([chain, new Promise(function (_, fail) { setTimeout(function () { fail(new Error('Die Texterkennung dauert zu lange. Bitte erneut versuchen.')); }, 120000); })])
+                                .then(function () { if (h) { h.end(); } }, function (e) { if (h) { h.end(); } if (!cancelled) { st.textContent = e.message || 'Die Texterkennung ist fehlgeschlagen.'; } });
+                };
+        }
+
+        function assistPsm(p, close) {
 		var base = '/farms/' + state.farm.id + '/psm/';
 		var fids = Array.prototype.map.call(root.querySelectorAll('.e-f:checked'), function (c) { return +c.value; });
 		var isBio = function (f) { return f.organic && f.organic !== 'konv'; };

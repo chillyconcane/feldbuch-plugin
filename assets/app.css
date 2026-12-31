@@ -286,3 +286,14 @@ body:has(.fb-app){overflow-x:hidden}
 .fb-loc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}
 .fb-loc .fb-btn{margin:0}
 @media(max-width:640px){.fb-net{margin-left:0;width:100%}.fb-net-status{font-size:.78rem}}
+
+/* Zettel lesen (1.0.1): gedruckten Text vom Foto übernehmen */
+.fb-zprev{margin:12px 0}
+.fb-zprev img{max-width:100%;max-height:34vh;border:1px solid var(--line);border-radius:10px;display:block}
+.fb-zlist{list-style:none;margin:10px 0;padding:0}
+.fb-zlist li{padding:7px 0;border-bottom:1px solid var(--line);font-size:.95rem}
+.fb-zlist li:last-child{border-bottom:0}
+.fb-zval{font-weight:600;color:var(--g1)}
+.fb-ztext{white-space:pre-wrap;font-size:.85rem;background:var(--inp);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:28vh;overflow:auto;margin-top:6px}
+.fb-zactions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+.fb-app .fb-check{border-color:#b3342f!important;box-shadow:0 0 0 2px rgba(179,52,47,.16)}

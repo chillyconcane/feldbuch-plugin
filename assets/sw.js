@@ -28,6 +28,31 @@ self.addEventListener('install', function (e) {
 	);
 });
 
+/* Nach dem ersten Laden schickt die Seite ihre Hülle und die geladenen Dateien;
+ * damit startet die App beim nächsten Mal auch ohne Netz. */
+self.addEventListener('message', function (e) {
+        var d = e.data || {};
+        if (d.type !== 'cache-urls') { return; }
+        var jobs = [];
+        e.waitUntil(caches.open(CACHE).then(function (c) {
+                if (d.shell) {
+                        jobs.push(fetch(d.shell, { credentials: 'same-origin' }).then(function (res) {
+                                if (res && res.ok) { return c.put(d.shell, res); }
+                        }).catch(function () {}));
+                }
+                (d.urls || []).slice(0, 80).forEach(function (u) {
+                        if (String(u).indexOf(ASSETS) !== 0) { return; }
+                        jobs.push(c.match(u).then(function (hit) {
+                                if (hit) { return; }
+                                return fetch(u, { credentials: 'same-origin' }).then(function (res) {
+                                        if (res && res.ok && res.type === 'basic') { return c.put(u, res); }
+                                });
+                        }).catch(function () {}));
+                });
+                return Promise.all(jobs);
+        }));
+});
+
 self.addEventListener('activate', function (e) {
 	e.waitUntil(
 		caches.keys().then(function (keys) {
